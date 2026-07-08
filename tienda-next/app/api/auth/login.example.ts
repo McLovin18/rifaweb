@@ -7,7 +7,6 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { checkRateLimit, resetRateLimit } from "../../../lib/rate-limit";
 
 // Obtener IP real del cliente
 function getClientIp(req: NextRequest): string {
@@ -39,25 +38,6 @@ export async function POST(req: NextRequest) {
     // ⚠️ Obtener IP del cliente
     const clientIp = getClientIp(req);
     
-    // 🔒 Rate limit por IP: 10 intentos por 10 minutos
-    const ipRateLimit = await checkRateLimit(
-      clientIp,
-      "login",
-      10,
-      10 * 60 * 1000 // 10 minutos
-    );
-    
-    if (!ipRateLimit.allowed) {
-      console.warn(`[login] Rate limit excedido para IP: ${clientIp}`);
-      return NextResponse.json(
-        {
-          error: "Demasiados intentos de login. Por favor, intenta más tarde.",
-          retryAfter: ipRateLimit.retryAfter,
-        },
-        { status: 429, headers: { "Retry-After": String(ipRateLimit.retryAfter || 600) } }
-      );
-    }
-
     // ====================
     // AQUÍ VA TU LÓGICA DE LOGIN
     // ====================
@@ -71,9 +51,6 @@ export async function POST(req: NextRequest) {
     if (!loginSuccess) {
       throw new Error("Credenciales inválidas");
     }
-
-    // ✅ Login exitoso: resetear rate limit
-    await resetRateLimit(clientIp, "login");
 
     console.log(`[login] Login exitoso: ${email}`);
 

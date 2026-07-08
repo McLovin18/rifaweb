@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-  
+
     function isSignedIn() {
       return request.auth != null;
     }
@@ -9,7 +9,7 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && request.auth.token.admin == true;
     }
-    
+
     match /admin/{document=**} {
       allow read, write: if request.auth != null && request.auth.token.admin == true;
     }
@@ -18,61 +18,95 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    match /productos/{productId} {
+    // ---------- Rifas ----------
+    // Solo debería existir una con estado == "activa" a la vez (se controla desde el admin panel).
+    match /rifas/{rifaId} {
       allow read: if true;
-      // Solo admin puede escribir (modificar stock, nombre, etc)
+      // Solo admin puede crear la rifa, cambiar su estado, o registrar al ganador
       allow write: if isAdmin();
     }
 
-    match /marcas/{document=**} {
-      allow read: if true;
-      allow write: if isAdmin();
-    }
-    
-    match /categorias/{document=**} {
-      allow read: if true;
-      allow write: if isAdmin();
+    // ---------- Boletos ----------
+    // Cada boleto es un doc individual (numero, estado, participanteId si fue vendido).
+    match /boletos/{boletoId} {
+      allow read: if true; // público: para mostrar qué números están libres/vendidos
+      // Admin puede hacer cualquier cambio
+      // Usuarios autenticados pueden reservar boletos disponibles
+      allow write: if isAdmin() || (
+        isSignedIn() && 
+        resource.data.estado == 'disponible' &&
+        request.resource.data.estado == 'reservado' &&
+        request.resource.data.participanteId == request.auth.uid
+      );
     }
 
-    match /bodegas/{bodegaId} {
-      allow read: if true;
-      allow write: if isAdmin();
+    // ---------- Compras ----------
+    // Un "pedido" de boletos: el cliente elige números y crea una compra (igual que antes con ordenes).
+    // El admin la aprueba/rechaza y ahí es cuando se marcan los boletos como vendidos.
+    match /compras/{compraId} {
+      // Invitados y autenticados pueden crear una compra
+      allow create: if true;
+      // El dueño puede leer su compra, el admin puede leer todas
+      allow read: if isAdmin() || (
+        isSignedIn() && resource.data.participanteId == request.auth.uid
+      );
+      // Solo admin puede actualizar (aprobar, rechazar) o eliminar
+      allow update, delete: if isAdmin();
     }
-    
+
+    // Contador secuencial: invitados también necesitan acceso para generar el folio de compra
+    match /compras_meta/{docId} {
+      allow read, write: if true;
+    }
+
+    // ---------- Participantes ----------
+    // Perfil agregado del comprador (nombre, contacto, total de boletos y monto gastado).
+    // Se crea libre (incluye invitados sin cuenta), pero los totales solo los toca el admin.
+    match /participantes/{participanteId} {
+      allow create: if true;
+      allow read: if isAdmin() || (
+        isSignedIn() && participanteId == request.auth.uid
+      );
+      // Admin puede hacer cualquier cambio
+      // Usuarios pueden actualizar su propio perfil (incrementar totales al comprar)
+      allow update, delete: if isAdmin() || (
+        isSignedIn() && 
+        participanteId == request.auth.uid
+      );
+    }
+
+    // ---------- Landing Page ----------
     match /landingPage/{document=**} {
       allow read: if true;
       allow write: if isAdmin();
     }
     
+    // Landing page subcolecciones explícitas
+    match /landingPage/main/sectionsDraft/{sectionId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    
+    match /landingPage/main/sectionsPublished/{sectionId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ---------- Productos ----------
+    match /productos/{productoId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ---------- Premios ----------
+    match /premios/{premioId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
     match /blogs/{blogId} {
       allow read: if resource.data.status == "published" || isAdmin();
       allow create, update, delete: if isAdmin();
-    }
-    
-    match /ordenes/{orderId} {
-      // Invitados y autenticados pueden crear órdenes
-      allow create: if true;
-      // El dueño puede leer su orden, el admin puede leer todas
-      // Las órdenes de invitados (userId == null) solo las lee el admin
-      allow read: if isAdmin() || (
-        isSignedIn() && resource.data.userId == request.auth.uid
-      );
-      // Solo admin puede actualizar (aprobar, rechazar)
-      allow update, delete: if isAdmin();
-    }
-    
-    match /product_reviews/{reviewId} {
-      // Cualquiera autenticado puede crear una reseña
-      allow create: if true;
-      // Solo el admin puede aprobar, rechazar o eliminar
-      allow update, delete: if isAdmin();
-      // Leer solo reseñas aprobadas, o si es admin
-      allow read: if resource.data.approved == true || isAdmin();
-    }
-
-    // Contador secuencial: invitados también necesitan acceso para generar orderId
-    match /ordenes_meta/{docId} {
-      allow read, write: if true;
     }
 
     // Analytics: Todos pueden crear y actualizar (page views, clicks)

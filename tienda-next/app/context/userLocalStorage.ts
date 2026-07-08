@@ -22,13 +22,13 @@ export function getInitialCart(uid?: string | null) {
   return [];
 }
 
-export function saveFavorites(favs) {
+export function saveFavorites(favs: any[]) {
   if (typeof window !== "undefined") {
     localStorage.setItem("favoritos", JSON.stringify(favs));
   }
 }
 
-export function saveCart(cart, uid?: string | null) {
+export function saveCart(cart: any[], uid?: string | null) {
   if (typeof window !== "undefined") {
     localStorage.setItem(getCartKey(uid), JSON.stringify(cart));
   }

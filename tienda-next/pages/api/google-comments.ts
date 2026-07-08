@@ -15,7 +15,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const json = await response.json();
     if (json.status === 'OK' && json.result && json.result.reviews) {
       // Solo los primeros 8 comentarios
-      const reviews = json.result.reviews.slice(0, 8).map(r => ({
+      const reviews = json.result.reviews.slice(0, 8).map((r: any) => ({
         author_name: r.author_name,
         profile_photo_url: r.profile_photo_url,
         rating: r.rating,

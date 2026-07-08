@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { applyActionCode, getAuth } from "firebase/auth";
-import { useTheme } from "next-themes";
+import { applyActionCode, getAuth } from "@firebase/auth";
 import { Check, AlertCircle, Loader } from "lucide-react";
 
 type VerificationState = "loading" | "success" | "expired" | "error";
@@ -11,7 +10,6 @@ type VerificationState = "loading" | "success" | "expired" | "error";
 export default function VerifyEmailPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { theme } = useTheme();
   
   const [state, setState] = useState<VerificationState>("loading");
   const [message, setMessage] = useState("");
@@ -19,7 +17,7 @@ export default function VerifyEmailPage() {
   useEffect(() => {
     const verifyEmail = async () => {
       try {
-        const oobCode = searchParams.get("oobCode");
+        const oobCode = searchParams?.get("oobCode");
 
         if (!oobCode) {
           setState("error");
@@ -60,14 +58,10 @@ export default function VerifyEmailPage() {
     verifyEmail();
   }, [searchParams, router]);
 
-  // Detectar tema del sistema si no está configurado
-  const isDark =
-    theme === "dark" || (theme === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-
-  const bgClass = isDark ? "bg-gray-900" : "bg-white";
-  const textClass = isDark ? "text-gray-100" : "text-gray-900";
-  const cardBgClass = isDark ? "bg-gray-800" : "bg-gray-50";
-  const borderClass = isDark ? "border-gray-700" : "border-gray-200";
+  const bgClass = "bg-white";
+  const textClass = "text-gray-900";
+  const cardBgClass = "bg-gray-50";
+  const borderClass = "border-gray-200";
 
   return (
     <div
@@ -85,7 +79,7 @@ export default function VerifyEmailPage() {
             <h1 className={`text-xl font-bold text-center ${textClass}`}>
               Verificando email...
             </h1>
-            <p className={isDark ? "text-gray-400" : "text-gray-600"}>
+            <p className="text-gray-600">
               Por favor, espera mientras procesamos tu verificación.
             </p>
           </div>
@@ -100,10 +94,10 @@ export default function VerifyEmailPage() {
             <h1 className={`text-2xl font-bold text-center ${textClass}`}>
               ¡Email Verificado!
             </h1>
-            <p className={isDark ? "text-gray-400" : "text-gray-600"}>
+            <p className="text-gray-600">
               {message}
             </p>
-            <p className={`text-sm text-center ${isDark ? "text-gray-500" : "text-gray-500"}`}>
+            <p className="text-sm text-center text-gray-500">
               Redirigiendo a login en 2 segundos...
             </p>
           </div>
@@ -118,7 +112,7 @@ export default function VerifyEmailPage() {
             <h1 className={`text-xl font-bold text-center ${textClass}`}>
               Link Expirado
             </h1>
-            <p className={isDark ? "text-gray-400" : "text-gray-600"}>
+            <p className="text-gray-600">
               {message}
             </p>
             <button
@@ -139,7 +133,7 @@ export default function VerifyEmailPage() {
             <h1 className={`text-xl font-bold text-center ${textClass}`}>
               Error en Verificación
             </h1>
-            <p className={isDark ? "text-gray-400" : "text-gray-600"}>
+            <p className="text-gray-600">
               {message}
             </p>
             <button

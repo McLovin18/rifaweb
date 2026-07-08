@@ -1,565 +1,182 @@
 "use client";
-
-import React, { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { themeManager } from "./themeManager";
-import ThemeToggle from "./ThemeToggle";
-import { collection, onSnapshot, query, orderBy } from "firebase/firestore";
+ 
+import React, { useEffect, useState } from "react";
+import { collection, onSnapshot, query, where, limit } from "@firebase/firestore";
 import { db } from "../lib/firebase";
-import { obtenerProductos } from "../lib/productos-db";
+import { diasHastaSorteo } from "../lib/rifas-db";
 import { useUser } from "../context/UserContext";
-import { useTracking } from "../lib/useAnalytics";
-import { productMatches } from "../lib/search-utils";
-
+ 
 // ─────────────────────────────────────────────
-// Acordeón de categorías para el drawer móvil
+// Placa tipo "talón de boleto" con la cuenta regresiva al sorteo.
+// Escucha la rifa activa en tiempo real desde Firestore.
 // ─────────────────────────────────────────────
-function MobileCategoriesAccordion({ basePath }: { basePath: string }) {
-  const [categorias, setCategorias] = React.useState<any[]>([]);
-  const [openCat, setOpenCat] = React.useState<string | null>(null);
-  const [openSub, setOpenSub] = React.useState<string | null>(null);
-
-  // Ordenar categorías recursivamente por el campo 'orden'
-  const sortByOrder = (items: any[]): any[] => {
-    return items
-      .sort((a, b) => (a.orden ?? 999) - (b.orden ?? 999))
-      .map(item => ({
-        ...item,
-        subcategorias: item.subcategorias ? sortByOrder(item.subcategorias) : undefined
-      }));
-  };
-
-  React.useEffect(() => {
-    const unsub = onSnapshot(
-      collection(db, "categorias"),
-      (snap) => {
-        const cats = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-        setCategorias(sortByOrder(cats));
-      }
-    );
+function CuentaRegresivaSorteo({ compact = false }: { compact?: boolean }) {
+  const [rifa, setRifa] = useState<{ nombre: string; fechaSorteo: string } | null>(null);
+ 
+  useEffect(() => {
+    const q = query(collection(db, "rifas"), where("estado", "==", "activa"), limit(1));
+    const unsub = onSnapshot(q, (snap) => {
+      if (snap.empty) { setRifa(null); return; }
+      const d = snap.docs[0].data();
+      setRifa({ nombre: d.nombre, fechaSorteo: d.fechaSorteo });
+    });
     return () => unsub();
   }, []);
-
+ 
+  if (!rifa) return null;
+ 
+  const dias = diasHastaSorteo(rifa.fechaSorteo);
+  const urgente = dias <= 2;
+ 
+  const label =
+    dias > 1 ? `Faltan ${dias} días` : dias === 1 ? "¡Es mañana!" : dias === 0 ? "¡Es hoy!" : "Sorteo realizado";
+ 
   return (
-    <div className="flex flex-col gap-1 my-3">
-      <p className="text-xs font-semibold uppercase tracking-wider px-2 mb-1"
-        style={{ color: "var(--textMuted)" }}>
-        Categorías
-      </p>
-      {categorias.map((cat) => (
-        <div key={cat.id}>
-          <button
-            className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"
-            style={{ color: "var(--text)" }}
-            onClick={() =>
-              setOpenCat(openCat === cat.id ? null : cat.id)
-            }
-          >
-            <span className="flex items-center gap-2">
-              {cat.icono && (
-                <span className="material-icons-round text-base"
-                  style={{ color: "var(--accent)" }}>
-                  {cat.icono}
-                </span>
-              )}
-              {cat.nombre}
-            </span>
-            {cat.subcategorias?.length > 0 && (
-              <span
-                className="material-icons-round text-sm transition-transform duration-200"
-                style={{
-                  color: "var(--textMuted)",
-                  transform: openCat === cat.id ? "rotate(180deg)" : "rotate(0deg)",
-                }}
-              >
-                expand_more
-              </span>
-            )}
-          </button>
-
-          {cat.subcategorias?.length > 0 && openCat === cat.id && (
-            <div className="ml-4 mb-1 rounded-xl overflow-hidden border"
-              style={{ borderColor: "var(--border)" }}>
-              {cat.subcategorias.map((sub: any) => (
-                <div key={sub.id}>
-                  {sub.subcategorias?.length > 0 ? (
-                    <>
-                      <button
-                        className="w-full flex items-center justify-between px-3 py-2 text-sm transition-shadow hover:shadow-sm rounded-md"
-                        style={{ color: "var(--text)" }}
-                        onClick={() =>
-                          setOpenSub(openSub === sub.id ? null : sub.id)
-                        }
-                      >
-                        <span>{sub.nombre}</span>
-                        <span
-                          className="material-icons-round text-sm transition-transform duration-200"
-                          style={{
-                            color: "var(--textMuted)",
-                            transform:
-                              openSub === sub.id
-                                ? "rotate(180deg)"
-                                : "rotate(0deg)",
-                          }}
-                        >
-                          expand_more
-                        </span>
-                      </button>
-                      {openSub === sub.id && (
-                        <div className="ml-3 border-l"
-                          style={{ borderColor: "var(--border)" }}>
-                          {sub.subcategorias.map((subsub: any) => (
-                            <a
-                              key={subsub.id}
-                              href={`${basePath}?cat=${cat.id}&sub=${sub.id}&subsub=${subsub.id}`}
-                              className="block px-4 py-2 text-xs transition-colors"
-                              style={{ color: "var(--textMuted)" }}
-                            >
-                              {subsub.nombre}
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <a
-                      href={`${basePath}?cat=${cat.id}&sub=${sub.id}`}
-                      className="block px-3 py-2 text-sm transition-shadow hover:shadow-sm rounded-md"
-                      style={{ color: "var(--text)" }}
-                    >
-                      {sub.nombre}
-                    </a>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {!cat.subcategorias?.length && openCat === cat.id && (
-            <a
-              href={`${basePath}?cat=${cat.id}`}
-              className="block px-3 py-2 text-sm"
-              style={{ color: "var(--text)" }}
-            >
-              {cat.nombre}
-            </a>
-          )}
-        </div>
-      ))}
+    <div
+      className={`flex items-center gap-2 rounded-full pl-1 pr-3 py-1 border ${
+        urgente ? "bg-rose-50 border-rose-200" : "bg-amber-50 border-amber-200"
+      }`}
+      title={rifa.nombre}
+    >
+      <span
+        className={`flex items-center justify-center w-6 h-6 rounded-full text-xs ${
+          urgente ? "bg-rose-500" : "bg-amber-500"
+        } text-white`}
+      >
+        🎟️
+      </span>
+      <span
+        className={`border-l border-dashed pl-2 text-xs font-semibold whitespace-nowrap ${
+          urgente ? "border-rose-300 text-rose-700" : "border-amber-300 text-amber-700"
+        }`}
+      >
+        {!compact && "Próximo sorteo · "}
+        {label}
+      </span>
     </div>
   );
 }
-
+ 
 // ─────────────────────────────────────────────
 // Navbar principal
 // ─────────────────────────────────────────────
 export const Navbar = () => {
   const [mounted, setMounted] = useState(false);
-  const [theme, setTheme] = useState("light");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
-  const [openCatId, setOpenCatId] = useState<string | null>(null); // Para dropdown nivel 1 en tablet/desktop
-  const [openSubId, setOpenSubId] = useState<string | null>(null); // Para dropdown nivel 2 en tablet/desktop
   const { user, isLogged, carrito } = useUser();
-  const { trackLinkClick } = useTracking();
-  const [windowWidth, setWindowWidth] = useState<number | null>(null);
-  
-
-  // Barra de búsqueda
-  const [searchValue, setSearchValue] = useState("");
-  const [suggestions, setSuggestions] = useState<any[]>([]);
-  const [searchLoading, setSearchLoading] = useState(false);
-  const [allProducts, setAllProducts] = useState<any[]>([]);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-
-  // Categorías integradas
-  const [categorias, setCategorias] = useState<any[]>([]);
-
+ 
   useEffect(() => { setMounted(true); }, []);
-
-  useEffect(() => {
-    obtenerProductos().then((prods) => setAllProducts(prods));
-  }, []);
-
-  // Escuchar categorías desde Firestore
-  useEffect(() => {
-    const sortByOrder = (items: any[]): any[] => {
-      return items
-        .sort((a, b) => (a.orden ?? 999) - (b.orden ?? 999))
-        .map(item => ({
-          ...item,
-          subcategorias: item.subcategorias ? sortByOrder(item.subcategorias) : undefined
-        }));
-    };
-
-    const unsub = onSnapshot(
-      collection(db, "categorias"),
-      (snap) => {
-        const cats = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-        setCategorias(sortByOrder(cats));
-      }
-    );
-    return () => unsub();
-  }, []);
-
-  useEffect(() => {
-    themeManager.applyTheme(
-      themeManager.getStoredTheme() || themeManager.getSystemTheme()
-    );
-    setTheme(themeManager.getTheme());
-    const handler = (e: any) => setTheme(e.detail.theme);
-    window.addEventListener("theme-changed", handler);
-    return () => window.removeEventListener("theme-changed", handler);
-  }, []);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setWindowWidth(window.innerWidth);
-      const handleResize = () => setWindowWidth(window.innerWidth);
-      window.addEventListener("resize", handleResize);
-      return () => window.removeEventListener("resize", handleResize);
-    }
-  }, []);
-
-  // Escuchar evento para activar el buscador desde home
-  useEffect(() => {
-    const handleActivateSearch = () => {
-      const isMobile = windowWidth !== null && windowWidth < 1024;
-      
-      if (isMobile) {
-        // En móvil: abrir el menú y enfocar el input
-        setMobileOpen(true);
-        setTimeout(() => {
-          searchInputRef.current?.focus();
-        }, 100);
-      } else {
-        // En desktop: solo enfocar el input
-        searchInputRef.current?.focus();
-      }
-    };
-    window.addEventListener("activateNavbarSearch", handleActivateSearch);
-    return () => window.removeEventListener("activateNavbarSearch", handleActivateSearch);
-  }, [windowWidth]);
-
-  // Sugerencias de búsqueda
-  useEffect(() => {
-    if (!searchValue.trim()) { setSuggestions([]); return; }
-    setSearchLoading(true);
-    const filtered = allProducts.filter((p) => productMatches(p, searchValue));
-    setSuggestions(filtered.slice(0, 6));
-    setSearchLoading(false);
-  }, [searchValue, allProducts]);
-
+ 
   if (!mounted) return null;
-
+ 
   const isClient = user?.role === "client" || user?.role === "cliente";
   const isAdmin = user?.role === "admin";
-  const isMobileOrTablet = windowWidth !== null && windowWidth < 1024;
-
-  const basePath = isClient
-    ? "/home/products-by-category"
-    : isAdmin
-    ? "/admin/products-by-category"
-    : "/products-by-category";
-
+ 
+  // Cantidad de boletos seleccionados (aún no confirmados) que el usuario lleva para comprar
+  const boletosSeleccionados = carrito?.length || 0;
+ 
   const links = user
     ? [
         { href: isClient ? "/home" : "/admin", label: "Inicio" },
+        { href: isClient ? "/home/boletos" : "/admin/boletos", label: "Boletos" },
+        { href: isClient ? "/home/ganadores" : "/admin/sorteo", label: isClient ? "Ganadores" : "Sorteo" },
         { href: isClient ? "/home/blogs" : "/admin/blogs", label: "Blogs" },
       ]
     : [
         { href: "/", label: "Inicio" },
+        { href: "/#como-funciona", label: "Cómo funciona" },
+        { href: "/ganadores", label: "Ganadores" },
         { href: "/blogs", label: "Blogs" },
       ];
-
-  const handleSearch = () => {
-    if (!searchValue.trim()) return;
-    let target = `/search-results?query=${encodeURIComponent(searchValue.trim())}`;
-    if (isClient) target = `/home/search-results?query=${encodeURIComponent(searchValue.trim())}`;
-    if (isAdmin) target = `/admin/search-results?query=${encodeURIComponent(searchValue.trim())}`;
-    window.location.href = target;
-    setSearchValue("");
-    setSuggestions([]);
-  };
-
+ 
   return (
     <>
       {/* ══════════════════ NAVBAR ══════════════════ */}
-      <nav
-        className="sticky top-0 z-40 border-b shadow-sm backdrop-blur-md"
-        style={{ background: "var(--navBg)", borderColor: "var(--border)" }}
-      >
-        {/* ── Fila 1: Logo + Search | Centro: info + redes | Derecha: carrito + usuario ── */}
-        <div
-          className="flex items-center justify-between gap-4 px-4 py-1.5 lg:px-6 lg:py-3"
-          style={{ color: "var(--text)" }}
-        >
-          {/* ── LEFT: hamburger + logo + búsqueda ── */}
+      <nav className="sticky top-0 z-40 bg-white border-b border-neutral-200 shadow-sm">
+        {/* ── Fila 1: Logo | Cuenta regresiva | Boletos + Usuario ── */}
+        <div className="flex items-center justify-between gap-4 px-4 py-3 lg:px-6">
+          {/* ── LEFT: hamburger + logo ── */}
           <div className="flex items-center gap-3 shrink-0">
-            {/* Hamburger móvil */}
             <button
-              className="lg:hidden p-2 rounded-xl transition-colors"
-              style={{ color: "var(--text)" }}
+              className="lg:hidden p-2 -ml-2 rounded-xl text-neutral-700 hover:bg-neutral-100 transition-colors"
               onClick={() => setMobileOpen(true)}
               aria-label="Abrir menú"
             >
               <span className="material-icons-round text-2xl">menu</span>
             </button>
-
-            {/* Logo */}
+ 
+            {/* Logo — ajusta el nombre de marca de tu rifa aquí */}
             <a
               href={user ? (isClient ? "/home" : "/admin") : "/"}
-              className="text-lg font-bold tracking-tight whitespace-nowrap"
-              style={{ color: "var(--text)" }}
+              className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-neutral-900 whitespace-nowrap"
             >
-              TECNO THINGS
+              <span className="w-8 h-8 rounded-full bg-amber-500 flex items-center justify-center text-white text-base">
+                🎟️
+              </span>
+              MI RIFA
             </a>
-
-            {/* Search bar — desktop */}
-            <div className="hidden lg:flex items-center relative">
-              <form
-                className="flex items-center gap-2 px-3 py-2 rounded-xl border"
-                style={{
-                  background: "var(--hover)",
-                  borderColor: "var(--border)",
-                  minWidth: 260,
-                }}
-                onSubmit={(e) => { e.preventDefault(); handleSearch(); }}
-              >
-                <span className="material-icons-round text-lg" style={{ color: "var(--textMuted)" }}>
-                  search
+          </div>
+ 
+          {/* ── CENTER: cuenta regresiva del sorteo (desktop) ── */}
+          <div className="hidden md:flex flex-1 justify-center">
+            <CuentaRegresivaSorteo />
+          </div>
+ 
+          {/* ── RIGHT: boletos seleccionados + usuario ── */}
+          <div className="hidden lg:flex items-center gap-4">
+            {/* Boletos seleccionados (antes "carrito") */}
+            <a
+              href={user ? (isClient ? "/home/boletos-seleccionados" : "/admin/boletos") : "/comprar"}
+              className="relative flex items-center justify-center w-10 h-10 rounded-xl text-neutral-700 hover:bg-neutral-100 transition-colors"
+              aria-label="Boletos seleccionados"
+            >
+              <span className="material-icons-round text-xl">confirmation_number</span>
+              {boletosSeleccionados > 0 && (
+                <span className="absolute -top-1 -right-1 bg-amber-500 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center border-2 border-white">
+                  {boletosSeleccionados}
                 </span>
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  placeholder="Buscar un producto..."
-                  className="bg-transparent outline-none text-sm flex-1"
-                  style={{ color: "var(--text)", minWidth: 140 }}
-                  autoComplete="off"
-                  value={searchValue}
-                  onChange={(e) => setSearchValue(e.target.value)}
-                />
-                {searchValue && (
-                  <button
-                    type="button"
-                    onClick={() => { setSearchValue(""); setSuggestions([]); }}
-                    className="rounded-full p-0.5 transition-colors"
-                    style={{ color: "var(--textMuted)" }}
-                  >
-                    <span className="material-icons-round text-base">close</span>
-                  </button>
-                )}
-
-                {/* Dropdown sugerencias */}
-                {searchValue.trim() && (
-                  <div
-                    className="absolute left-0 top-full mt-1 w-full rounded-xl border shadow-xl z-50 overflow-hidden"
-                    style={{
-                      background: "var(--cardBg)",
-                      borderColor: "var(--border)",
-                      maxHeight: 300,
-                      overflowY: "auto",
-                    }}
-                  >
-                    {searchLoading ? (
-                      <div className="p-4 text-center text-sm" style={{ color: "var(--textMuted)" }}>
-                        Buscando...
-                      </div>
-                    ) : suggestions.length > 0 ? (
-                      suggestions.map((prod) => {
-                        let href = `/product-detail?id=${prod.id}`;
-                        if (isClient) href = `/home/product-detail?id=${prod.id}`;
-                        if (isAdmin) href = `/admin/product-detail?id=${prod.id}`;
-                        return (
-                          <a
-                            key={prod.id}
-                            href={href}
-                            className="flex items-center gap-3 px-4 py-2.5 transition-colors text-sm"
-                            style={{ color: "var(--text)" }}
-                            onMouseDown={(e) => e.preventDefault()}
-                          >
-                            {prod.imagen && (
-                              <img
-                                src={prod.imagen}
-                                alt={prod.nombre}
-                                className="w-8 h-8 object-cover rounded-lg shrink-0"
-                              />
-                            )}
-                            <span className="truncate flex-1">{prod.nombre}</span>
-                            {prod.marca && (
-                              <span className="text-xs shrink-0" style={{ color: "var(--textMuted)" }}>
-                                {prod.marca}
-                              </span>
-                            )}
-                          </a>
-                        );
-                      })
-                    ) : (
-                      <div className="p-4 text-center text-sm" style={{ color: "var(--textMuted)" }}>
-                        Sin resultados
-                      </div>
-                    )}
-                  </div>
-                )}
-              </form>
-            </div>
-          </div>
-
-          {/* ── CENTER: Hablemos + Dirección + Redes (solo desktop) ── */}
-          <div className="hidden lg:flex items-center gap-5 flex-1 justify-center">
-            <a
-              href="https://wa.me/593962873167"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-sm font-medium transition-opacity hover:opacity-70 whitespace-nowrap"
-              style={{ color: "var(--text)" }}
-            >
-              <span className="material-icons-round text-base">
-                chat
-              </span>
-              Hablemos
+              )}
             </a>
-
-            {/* Separador */}
-            <span className="w-px h-4" style={{ background: "var(--border)" }} />
-
-            {/* Dirección */}
-            <a
-              href="https://www.google.com/maps/place/TECNOTHINGS+GYE/@-2.129417,-79.928368,15z/data=!3m1!5s0x902d72a2e57c3531:0xb16e2945969c517f!4m14!1m7!3m6!1s0x902d733792952ed1:0x2fda88783fa806f2!2sTECNOTHINGS+GYE!8m2!3d-2.1294174!4d-79.9283685!16s%2Fg%2F11t6z91sqm!3m5!1s0x902d733792952ed1:0x2fda88783fa806f2!8m2!3d-2.1294174!4d-79.9283685!16s%2Fg%2F11t6z91sqm?hl=es-419&entry=ttu&g_ep=EgoyMDI2MDQwMS4wIKXMDSoASAFQAw%3D%3D"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-sm transition-opacity hover:opacity-70 whitespace-nowrap"
-              style={{ color: "var(--textMuted)" }}
-            >
-              <span className="material-icons-round text-base" style={{ color: "bg" }}>
-                near_me
-              </span>
-              DIAGONAL ANAI, SAN FELIPE, Guayaquil
-            </a>
-
-            {/* Separador */}
-            <span className="w-px h-4" style={{ background: "var(--border)" }} />
-
-            {/* Redes sociales */}
-            <div className="flex items-center gap-1">
-              {/* Facebook */}
-              <a
-                href="https://www.facebook.com/TecnothingsEc/"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => trackLinkClick().catch(console.error)}
-                className="p-1.5 rounded-lg transition-opacity hover:opacity-70"
-                style={{ color: "var(--text)" }}
-                aria-label="Facebook"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z"/>
-                </svg>
-              </a>
-              {/* Instagram */}
-              <a
-                href="https://www.instagram.com/tecnothings_ec/"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => trackLinkClick().catch(console.error)}
-                className="p-1.5 rounded-lg transition-opacity hover:opacity-70"
-                style={{ color: "var(--text)" }}
-                aria-label="Instagram"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5"/>
-                  <circle cx="12" cy="12" r="4"/>
-                  <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
-                </svg>
-              </a>
-              {/* TikTok */}
-              <a
-                href="https://www.tiktok.com/@tecnothings_ec"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => trackLinkClick().catch(console.error)}
-                className="p-1.5 rounded-lg transition-opacity hover:opacity-70"
-                style={{ color: "var(--text)" }}
-                aria-label="TikTok"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-2.89-2.89 2.89 2.89 0 012.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 00-.79-.05 6.34 6.34 0 00-6.34 6.34 6.34 6.34 0 006.34 6.34 6.34 6.34 0 006.33-6.34V8.69a8.18 8.18 0 004.78 1.52V6.75a4.85 4.85 0 01-1.01-.06z"/>
-                </svg>
-              </a>
-            </div>
-          </div>
-
-          {/* ── RIGHT: ThemeToggle + Carrito + Usuario ── */}
-          <div className="hidden lg:flex items-center gap-4 ">
-            {/* Mostrar ThemeToggle solo si NO está autenticado */}
-            {!user && <ThemeToggle />}
-
-            {/* Carrito */}
-            <div className="relative flex flex-col items-center">
-              <a
-                href={user ? (isClient ? "/home/cart" : "/admin/cart") : "/cart"}
-                className="flex items-center dark:color-white justify-center px-1 rounded-xl transition-colors"
-                style={{ background: "bg"}}
-                aria-label="Carrito"
-                data-onboarding="carrito"
-              >
-                <span className="material-icons-round dark:color-white text-xl">shopping_bag</span>
-                {/* Badge solo cantidad, pequeño */}
-                {carrito && carrito.length > 0 && (
-                  <span className="absolute -top-2 -right-2 bg-red-600 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center border-2 border-white dark:border-black z-10">
-                    {carrito.length}
-                  </span>
-                )}
-              </a>
-            </div>
-
-            {/* Usuario: si está logueado → avatar + menú; si no → botón "Ingresa" */}
+ 
+            {/* Usuario: avatar + menú, o botón "Ingresa" */}
             {user ? (
               <div className="relative">
                 <button
                   className="rounded-full transition-opacity hover:opacity-80"
                   onClick={() => setUserMenu(!userMenu)}
                   title="Opciones de usuario"
-                  data-onboarding="usuario"
                 >
                   {user.photoURL ? (
                     <img
                       src={user.photoURL}
                       alt="Foto de perfil"
-                      className="w-9 h-9 rounded-full object-cover border-2"
-                      style={{  }}
+                      className="w-9 h-9 rounded-full object-cover border-2 border-neutral-200"
                     />
                   ) : (
-                    <span className="material-icons-round text-3xl" style={{ color: "bg" }}>
-                      account_circle
-                    </span>
+                    <span className="material-icons-round text-3xl text-neutral-400">account_circle</span>
                   )}
                 </button>
-
+ 
                 {userMenu && (
-                  <div
-                    className="absolute right-0 mt-2 w-48 rounded-2xl border shadow-xl overflow-hidden z-50"
-                    style={{ background: "var(--cardBg)", borderColor: "var(--border)" }}
-                  >
+                  <div className="absolute right-0 mt-2 w-48 rounded-2xl border border-neutral-200 bg-white shadow-xl overflow-hidden z-50">
                     <a
                       href={isClient ? "/home/perfil" : "/admin/perfil"}
-                      className="flex items-center gap-2 px-4 py-3 text-sm transition-colors"
-                      style={{ color: "var(--text)" }}
+                      className="flex items-center gap-2 px-4 py-3 text-sm text-neutral-800 hover:bg-neutral-50 transition-colors"
                     >
                       <span className="material-icons-round text-base">person</span>
                       Perfil
                     </a>
                     <a
                       href={isClient ? "/home/config" : "/admin/config"}
-                      className="flex items-center gap-2 px-4 py-3 text-sm transition-colors"
-                      style={{ color: "var(--text)" }}
+                      className="flex items-center gap-2 px-4 py-3 text-sm text-neutral-800 hover:bg-neutral-50 transition-colors"
                     >
                       <span className="material-icons-round text-base">settings</span>
                       Configuración
                     </a>
-                    <div className="border-t" style={{ borderColor: "var(--border)" }} />
+                    <div className="border-t border-neutral-100" />
                     <button
-                      className="w-full flex items-center gap-2 px-4 py-3 text-sm text-left text-red-500 font-medium transition-colors"
+                      className="w-full flex items-center gap-2 px-4 py-3 text-sm text-left text-red-500 font-medium hover:bg-red-50 transition-colors"
                       onClick={async () => {
                         const { logoutUser } = await import("../lib/firebase-auth");
                         await logoutUser();
@@ -576,320 +193,128 @@ export const Navbar = () => {
             ) : (
               <a
                 href="/login"
-                className="flex color:black dark:color-white items-center gap-2 p-1 rounded-xl border-2 text-sm font-semibold transition-opacity hover:opacity-80 whitespace-nowrap"
-                style={{ }}
-                data-onboarding="usuario"
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 text-white text-sm font-semibold hover:bg-amber-600 transition-colors whitespace-nowrap"
               >
                 <span className="material-icons-round text-base">person</span>
                 Ingresa
               </a>
             )}
           </div>
-
-          {/* ── RIGHT móvil ── */}
-          <div className="lg:hidden flex items-center gap-2">
-            <ThemeToggle />
+ 
+          {/* ── RIGHT móvil: solo boletos seleccionados ── */}
+          <div className="lg:hidden flex items-center gap-1">
+            <a
+              href={user ? (isClient ? "/home/boletos-seleccionados" : "/admin/boletos") : "/comprar"}
+              className="relative flex items-center justify-center w-10 h-10 rounded-xl text-neutral-700"
+              aria-label="Boletos seleccionados"
+            >
+              <span className="material-icons-round text-xl">confirmation_number</span>
+              {boletosSeleccionados > 0 && (
+                <span className="absolute -top-1 -right-1 bg-amber-500 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center border-2 border-white">
+                  {boletosSeleccionados}
+                </span>
+              )}
+            </a>
           </div>
         </div>
-
-        {/* ── Fila 2: Links de nav + Categorías centrados (solo desktop) ── */}
-        <div
-          className="hidden lg:flex items-center justify-center gap-1 px-6 border-t flex-wrap"
-          style={{ borderColor: "var(--border)" }}
-        >
-          {/* Links fijos: Inicio, Blogs */}
+ 
+        {/* ── Cuenta regresiva compacta (solo móvil, debajo de la fila 1) ── */}
+        <div className="md:hidden flex justify-center pb-2 px-4">
+          <CuentaRegresivaSorteo compact />
+        </div>
+ 
+        {/* ── Fila 2: Links centrados (solo desktop) ── */}
+        <div className="hidden lg:flex items-center justify-center gap-1 px-6 py-1.5 border-t border-neutral-100">
           {links.map((link) => (
             <a
               key={link.href}
               href={link.href}
-              className="px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-shadow rounded-xl hover:shadow-sm"
-              style={{ color: "var(--text)" }}
+              className="px-4 py-2 text-sm font-medium text-neutral-700 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition-colors whitespace-nowrap"
             >
               {link.label}
             </a>
           ))}
-
-          {/* Separador visual */}
-          {categorias.length > 0 && (
-            <span
-              className="w-px h-4 mx-1 self-center"
-              style={{ background: "var(--border)" }}
-            />
-          )}
-
-          {/* Categorías dinámicas */}
-          {categorias.map((cat) => (
-            <div 
-              key={cat.id} 
-              className="relative group shrink-0"
-              onMouseEnter={() => windowWidth !== null && windowWidth >= 1024 && setOpenCatId(cat.id)}
-              onMouseLeave={() => windowWidth !== null && windowWidth >= 1024 && setOpenCatId(null)}
-            >
-              {cat.subcategorias?.length > 0 ? (
-                <button
-                  onClick={() => setOpenCatId(openCatId === cat.id ? null : cat.id)}
-                  className="flex items-center gap-1 px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-shadow rounded-xl hover:shadow-sm text-black dark:text-white"
-                >
-                  {cat.icono && (
-                    <span className="material-icons-round dark:text-white" style={{ fontSize: 15 }}>{cat.icono}</span>
-                  )}
-                  <span className="dark:text-white">{cat.nombre}</span>
-                  <span
-                    className="material-icons-round dark:text-white transition-transform duration-200"
-                    style={{ fontSize: 14, transform: openCatId === cat.id ? "rotate(180deg)" : "rotate(0deg)" }}
-                  >
-                    expand_more
-                  </span>
-                </button>
-              ) : (
-                <Link
-                  href={`${basePath}?cat=${cat.id}`}
-                  className="flex items-center gap-1 px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-shadow rounded-xl hover:shadow-sm text-black dark:text-white"
-                >
-                  {cat.icono && (
-                    <span className="material-icons-round dark:text-white" style={{ fontSize: 15 }}>{cat.icono}</span>
-                  )}
-                  <span className="dark:text-white">{cat.nombre}</span>
-                </Link>
-              )}
-
-              {/* Dropdown nivel 1 */}
-              {cat.subcategorias?.length > 0 && (
-                <div
-                  className="absolute left-0 top-full min-w-52 rounded-2xl border hover:text-[#7b68ee] shadow-xl py-1.5 z-50 bg-white dark:bg-[#181028]"
-                  style={{
-                    borderColor: "var(--border)",
-                    opacity: openCatId === cat.id ? "1" : "0",
-                    pointerEvents: openCatId === cat.id ? "auto" : "none",
-                    transform: openCatId === cat.id ? "translateY(0)" : "translateY(-10px)",
-                    transition: "all 150ms",
-                  }}
-                >
-                  {cat.subcategorias.map((sub: any) => (
-                    <div 
-                      key={sub.id} 
-                      className="relative group/sub"
-                      onMouseEnter={() => windowWidth !== null && windowWidth >= 1024 && setOpenSubId(sub.id)}
-                      onMouseLeave={() => windowWidth !== null && windowWidth >= 1024 && setOpenSubId(null)}
-                    >
-                      {sub.subcategorias?.length > 0 ? (
-                        <button
-                          onClick={() => setOpenSubId(openSubId === sub.id ? null : sub.id)}
-                          className="w-full flex items-center justify-between px-4 py-2.5 text-sm transition-shadow !text-black dark:!text-white hover:shadow-sm rounded-md"
-                        >
-                          <span className="!text-black dark:!text-white group-hover/sub:!text-[#7b68ee] dark:group-hover/sub:!text-[#7b68ee] transition-colors">{sub.nombre}</span>
-                          <span 
-                            className="material-icons-round text-sm dark:text-white hover:text-[#7b68ee] transition-transform duration-200"
-                            style={{ transform: openSubId === sub.id ? "rotate(90deg)" : "rotate(0deg)" }}
-                          >
-                            chevron_right
-                          </span>
-
-                          {/* Dropdown nivel 2 */}
-                          <div
-                            className="absolute left-full top-0 ml-1 min-w-44 rounded-2xl border shadow-xl py-1.5 z-60 bg-white dark:bg-[#181028] hover:text-[#7b68ee]"
-                            style={{
-                              borderColor: "var(--border)",
-                              opacity: openSubId === sub.id ? "1" : "0",
-                              pointerEvents: openSubId === sub.id ? "auto" : "none",
-                              transform: openSubId === sub.id ? "translateX(0)" : "translateX(-10px)",
-                              transition: "all 150ms",
-                            }}
-                          >
-                            {sub.subcategorias.map((subsub: any) => (
-                              <Link
-                                key={subsub.id}
-                                href={`${basePath}?cat=${cat.id}&sub=${sub.id}&subsub=${subsub.id}`}
-                                className="block px-4 py-2.5 text-sm hover:text-[#7b68ee] transition-colors text-black dark:text-white"
-                              >
-                                <span className="dark:text-white hover:text-[#7b68ee]">{subsub.nombre}</span>
-                              </Link>
-                            ))}
-                          </div>
-                        </button>
-                      ) : (
-                        <Link
-                          href={`${basePath}?cat=${cat.id}&sub=${sub.id}`}
-                          className="block px-4 py-2.5 text-sm transition-shadow !text-black dark:!text-white hover:shadow-sm rounded-md"
-                        >
-                          <span className="!text-black dark:!text-white group-hover/sub:!text-[#7b68ee] dark:group-hover/sub:!text-[#7b68ee] transition-colors">{sub.nombre}</span>
-                        </Link>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
         </div>
       </nav>
-
+ 
       {/* ══════════════════ MOBILE DRAWER ══════════════════ */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm mb-12"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
           onClick={() => setMobileOpen(false)}
         >
           <div
-            className="absolute left-0 top-0 w-[85vw] max-w-xs max-h-[calc(100vh-80px)] overflow-y-auto shadow-2xl flex flex-col"
-            style={{ background: "var(--cardBg)", color: "var(--text)" }}
+            className="absolute left-0 top-0 w-[80vw] max-w-xs h-full bg-white shadow-2xl flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header drawer */}
-            <div
-              className="flex items-center justify-between px-5 py-4 border-b"
-              style={{ borderColor: "var(--border)" }}
-            >
-              <span className="font-bold text-base" style={{ color: "var(--text)" }}>
-                TECNO THINGS
+            <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-100">
+              <span className="flex items-center gap-2 font-extrabold text-base text-neutral-900">
+                <span className="w-7 h-7 rounded-full bg-amber-500 flex items-center justify-center text-white text-sm">
+                  🎟️
+                </span>
+                MI RIFA
               </span>
               <button
                 onClick={() => setMobileOpen(false)}
-                className="p-1.5 rounded-xl transition-colors"
-                style={{ color: "var(--textMuted)" }}
+                className="p-1.5 rounded-xl text-neutral-500 hover:bg-neutral-100 transition-colors"
               >
                 <span className="material-icons-round text-xl">close</span>
               </button>
             </div>
-
-            <div className="flex-1 px-4 py-4 flex flex-col gap-1">
-              {/* Usuario - Iniciar sesión PRIMERO */}
+ 
+            <div className="flex-1 px-4 py-4 flex flex-col gap-1 overflow-y-auto">
+              {/* Cuenta regresiva */}
+              <div className="mb-3">
+                <CuentaRegresivaSorteo />
+              </div>
+ 
+              {/* Usuario - Iniciar sesión primero si no está logueado */}
               {!user && (
                 <>
                   <a
                     href="/login"
-                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors mb-2"
-                    style={{ color: "var(--accent)", background: "var(--hover)" }}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-amber-700 bg-amber-50 mb-2"
                   >
                     <span className="material-icons-round text-base">account_circle</span>
                     Iniciar sesión
                   </a>
-                  <div className="border-t my-2" style={{ borderColor: "var(--border)" }} />
+                  <div className="border-t border-neutral-100 my-2" />
                 </>
               )}
-
-              {/* Búsqueda móvil */}
-              <form
-                className="relative flex items-center gap-2 px-3 py-2 rounded-xl border mb-3"
-                style={{ background: "var(--hover)", borderColor: "var(--border)" }}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (searchValue.trim()) {
-                    handleSearch();
-                    setMobileOpen(false);
-                  }
-                }}
-              >
-                <span className="material-icons-round text-lg" style={{ color: "var(--textMuted)" }}>
-                  search
-                </span>
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  placeholder="Buscar productos..."
-                  className="bg-transparent outline-none text-sm flex-1"
-                  style={{ color: "var(--text)" }}
-                  value={searchValue}
-                  onChange={(e) => setSearchValue(e.target.value)}
-                  autoComplete="off"
-                />
-
-                {/* Dropdown sugerencias móvil */}
-                {searchValue.trim() && (
-                  <div
-                    className="absolute left-0 top-full mt-1 w-full rounded-xl border shadow-xl z-50 overflow-hidden"
-                    style={{
-                      background: "var(--cardBg)",
-                      borderColor: "var(--border)",
-                      maxHeight: 300,
-                      overflowY: "auto",
-                    }}
-                  >
-                    {searchLoading ? (
-                      <div className="p-4 text-center text-sm" style={{ color: "var(--textMuted)" }}>
-                        Buscando...
-                      </div>
-                    ) : suggestions.length > 0 ? (
-                      suggestions.map((prod) => {
-                        let href = `/product-detail?id=${prod.id}`;
-                        if (isClient) href = `/home/product-detail?id=${prod.id}`;
-                        if (isAdmin) href = `/admin/product-detail?id=${prod.id}`;
-                        return (
-                          <a
-                            key={prod.id}
-                            href={href}
-                            className="flex items-center gap-3 px-4 py-2.5 transition-colors text-sm"
-                            style={{ color: "var(--text)" }}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => {
-                              setMobileOpen(false);
-                              setSearchValue("");
-                            }}
-                          >
-                            {prod.imagen && (
-                              <img
-                                src={prod.imagen}
-                                alt={prod.nombre}
-                                className="w-8 h-8 object-cover rounded-lg shrink-0"
-                              />
-                            )}
-                            <span className="truncate flex-1">{prod.nombre}</span>
-                            {prod.marca && (
-                              <span className="text-xs shrink-0" style={{ color: "var(--textMuted)" }}>
-                                {prod.marca}
-                              </span>
-                            )}
-                          </a>
-                        );
-                      })
-                    ) : (
-                      <div className="p-4 text-center text-sm" style={{ color: "var(--textMuted)" }}>
-                        Sin resultados
-                      </div>
-                    )}
-                  </div>
-                )}
-              </form>
-
+ 
               {/* Links */}
               {links.map((link) => (
                 <a
                   key={link.href}
                   href={link.href}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"
-                  style={{ color: "var(--text)" }}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-neutral-800 hover:bg-neutral-50 transition-colors"
                 >
                   {link.label}
                 </a>
               ))}
-
-              {/* Categorías en acordeón */}
-              <MobileCategoriesAccordion basePath={basePath} />
-
-              {/* Divisor */}
-              <div className="border-t my-2" style={{ borderColor: "var(--border)" }} />
-
+ 
+              <div className="border-t border-neutral-100 my-2" />
+ 
               {/* Usuario - Opciones si está autenticado */}
               {user && (
                 <>
                   <a
                     href={isClient ? "/home/perfil" : "/admin/perfil"}
-                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors"
-                    style={{ color: "var(--text)" }}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-neutral-800 hover:bg-neutral-50 transition-colors"
                   >
                     <span className="material-icons-round text-base">person</span>
                     Perfil
                   </a>
                   <a
                     href={isClient ? "/home/config" : "/admin/config"}
-                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors"
-                    style={{ color: "var(--text)" }}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-neutral-800 hover:bg-neutral-50 transition-colors"
                   >
                     <span className="material-icons-round text-base">settings</span>
                     Configuración
                   </a>
                   <button
-                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left text-red-500 font-medium transition-colors"
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left text-red-500 font-medium hover:bg-red-50 transition-colors"
                     onClick={async () => {
                       const { logoutUser } = await import("../lib/firebase-auth");
                       await logoutUser();
@@ -906,9 +331,8 @@ export const Navbar = () => {
           </div>
         </div>
       )}
-
     </>
   );
 };
-
+ 
 export default Navbar;

@@ -52,21 +52,8 @@ export async function registerWithRateLimit(email: string, password: string, dis
   
   const result = await response.json();
 
-  // Enviar email de verificación
-  try {
-    const emailRes = await fetch("/api/auth/send-verification-email", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: result.email }),
-    });
-
-    if (!emailRes.ok) {
-      console.warn("[registerWithRateLimit] Error enviando email de verificación");
-      // No lanzar error, la cuenta ya fue creada
-    }
-  } catch (err) {
-    console.warn("[registerWithRateLimit] Error enviando email:", err);
-  }
+  // Verificación de email deshabilitada
+  // Ya no se envía email de verificación
   
   return result;
 }

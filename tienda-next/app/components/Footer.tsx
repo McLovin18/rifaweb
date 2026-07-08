@@ -5,8 +5,6 @@ import Link from "next/link";
 import Image from "next/image";
 import { useUser } from "../context/UserContext";
 import { usePathname } from "next/navigation";
-import { useTracking } from "../lib/useAnalytics";
-import WhatsAppFloatingButton from "./WhatsAppFloatingButton";
 import type { CSSProperties } from "react";
 import styles from "./Footer.module.css";
 
@@ -41,16 +39,12 @@ const IconLinkedIn = () => (
 );
 
 const socialLinks = [
-  { href: "https://www.instagram.com/tecnothings_ec/?hl=es", label: "Instagram", Icon: IconInstagram },
-  { href: "https://www.facebook.com/TecnothingsEc/", label: "Facebook", Icon: IconFacebook },
-  { href: "https://www.tiktok.com/@tecnothings_ec", label: "TikTok", Icon: IconTikTok },
-
+  // Agrega tus redes sociales aquí
 ];
 
 const Footer: React.FC = () => {
   const { isCliente, isLogged } = useUser();
   const pathname = usePathname();
-  const { trackLinkClick } = useTracking();
 
   const showWhatsAppFloating =
     pathname && !pathname.startsWith("/home") && !pathname.startsWith("/admin");
@@ -69,18 +63,12 @@ const Footer: React.FC = () => {
 
           {/* Brand */}
           <div>
-            <Image
-              className={styles.ftBrandImg}
-              src="https://imagedelivery.net/0tt38OLkrSmHRt7hdItWEA/b85e233d-e857-410c-a566-8affd2d44f00/public"
-              alt="Tecnothings S.A.S"
-              width={100}
-              height={36}
-              priority={false}
-              loading="lazy"
-            />
+            <h1 className="text-2xl font-bold bg-gradient-to-r from-amber-500 to-orange-600 bg-clip-text text-transparent mb-2">
+              MI RIFA
+            </h1>
             <p className={styles.ftBrandDesc}>
-              ¡Lleva tu talento al siguiente nivel! Tecnología que potencia a gamers,
-              streamers y creadores de contenido.
+              Participa en nuestras rifas y gana premios increíbles. 
+              ¡Tu suerte puede cambiar hoy!
             </p>
           </div>
 
@@ -127,28 +115,15 @@ const Footer: React.FC = () => {
                     </div>
                     <div className={styles.ftContactItem}>
                       <span className={styles.ftContactLabel}>Correo</span>
-                      <a href="mailto:Tecnothings.sas@gmail.com" className={styles.ftContactVal}>
-                        Tecnothings.sas@gmail.com
+                      <a href="mailto:contacto@mirifa.com" className={styles.ftContactVal}>
+                        contacto@mirifa.com
                       </a>
                     </div>
                   </div>
                 </div>
-                <div className={styles.ftMapInlineWrap}>
-                  <iframe
-                    title="Ubicación Tecno Things GYE"
-                    src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3987.0631435887085!2d-79.9309434253004!3d-2.1294173978516073!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x902d733792952ed1%3A0x2fda88783fa806f2!2sTECNOTHINGS%20GYE!5e0!3m2!1ses-419!2sec!4v1772574979027!5m2!1ses-419!2sec"
-                    loading="lazy"
-                    referrerPolicy="no-referrer-when-downgrade"
-                    allowFullScreen
-                  />
-                </div>
               </>
             ) : (
               <div>
-                <div className={styles.ftContactItem}>
-                  <span className={styles.ftContactLabel}>Dirección</span>
-                  <span className={styles.ftContactVal}>Centro Comercial San Felipe</span>
-                </div>
                 <div className={styles.ftContactItem}>
                   <span className={styles.ftContactLabel}>Teléfono</span>
                   <a href="tel:+593962873167" className={styles.ftContactVal}>
@@ -157,29 +132,13 @@ const Footer: React.FC = () => {
                 </div>
                 <div className={styles.ftContactItem}>
                   <span className={styles.ftContactLabel}>Correo</span>
-                  <a href="mailto:Tecnothings.sas@gmail.com" className={styles.ftContactVal}>
-                    Tecnothings.sas@gmail.com
+                  <a href="mailto:contacto@mirifa.com" className={styles.ftContactVal}>
+                    contacto@mirifa.com
                   </a>
                 </div>
               </div>
             )}
           </div>
-
-          {/* Mapa — solo cuando NO está logueado (columna aparte) */}
-          {!isLogged && (
-            <div>
-              <span className={styles.ftColLabel}>Encuéntranos</span>
-              <div className={styles.ftMapWrap}>
-                <iframe
-                  title="Ubicación Tecno Things GYE"
-                  src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3987.0631435887085!2d-79.9309434253004!3d-2.1294173978516073!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x902d733792952ed1%3A0x2fda88783fa806f2!2sTECNOTHINGS%20GYE!5e0!3m2!1ses-419!2sec!4v1772574979027!5m2!1ses-419!2sec"
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                  allowFullScreen
-                />
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Divider */}
@@ -190,7 +149,7 @@ const Footer: React.FC = () => {
           <ul className={styles.ftSocials}>
             {socialLinks.map(({ href, label, Icon }) => (
               <li key={label}>
-                <a href={href} target="_blank" rel="noreferrer" title={label} onClick={() => trackLinkClick().catch(console.error)}>
+                <a href={href} target="_blank" rel="noreferrer" title={label}>
                   <Icon />
                 </a>
               </li>
@@ -203,7 +162,7 @@ const Footer: React.FC = () => {
         {/* Copyright row */}
         <div className={styles.ftCopyRow}>
           <p className={styles.ftCopyText}>
-            © {new Date().getFullYear()} Tecnothings S.A.S. Todos los derechos reservados.
+            © {new Date().getFullYear()} Mi Rifa. Todos los derechos reservados.
           </p>
           <div className={styles.ftCopyRight}>
             <div className={styles.ftBadge}>
@@ -215,14 +174,12 @@ const Footer: React.FC = () => {
               target="_blank"
               rel="noreferrer"
               className={styles.ftDevLink}
-              onClick={() => trackLinkClick().catch(console.error)}
             >
               Desarrollado por Héctor Cobeña
             </a>
           </div>
         </div>
 
-        {showWhatsAppFloating && <WhatsAppFloatingButton />}
       </footer>
     </>
   );

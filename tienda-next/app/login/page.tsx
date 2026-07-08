@@ -162,7 +162,7 @@ export default function LoginPage() {
         setRegisterPhone("");
         
         setAlert({
-          message: "✓ Cuenta creada. Revisa tu email y verifica tu cuenta antes de iniciar sesión.",
+          message: "✓ Cuenta creada exitosamente. Ya puedes iniciar sesión.",
           type: "success",
         });
       }
@@ -192,12 +192,12 @@ export default function LoginPage() {
           </svg>
         </div>
         <h1 className="text-3xl font-extrabold tracking-tight mb-2 text-slate-900 dark:text-white">
-          Tecno Things
+          Mi Rifa
         </h1>
         <p className="text-slate-500 dark:text-slate-400 text-base">
           {tab === "login"
             ? "Bienvenido de vuelta. Ingresa a tu cuenta."
-            : "Crea tu cuenta y empieza a comprar."}
+            : "Crea tu cuenta y empieza a participar en rifas."}
         </p>
       </div>
 
@@ -330,12 +330,9 @@ export default function LoginPage() {
                   </div>
                   <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">¡Cuenta creada!</h3>
                   <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed">
-                    Se envió un correo de verificación a{" "}
+                    Tu cuenta ha sido creada exitosamente con el correo{" "}
                     <span className="font-semibold text-slate-700 dark:text-slate-200">{registerEmail}</span>.
-                    <br />Verifica tu cuenta antes de iniciar sesión.
-                  </p>
-                  <p className="text-xs text-slate-400 dark:text-slate-500 mt-3">
-                    ¿No ves el correo? Revisa la carpeta de spam.
+                    <br />Ya puedes iniciar sesión.
                   </p>
                   <button
                     onClick={() => setTab("login")}

@@ -17,10 +17,15 @@ import {
   saveLandingSections,
   uploadLandingImage,
   publishLanding,
+  patchLandingSectionImage,
 } from "../../lib/landing-db";
 import { LandingSection } from "../../lib/landing-types";
 import { sectionSchemas } from "../../landing/sectionSchemas";
 import { SectionRenderer } from "../../landing/sectionRegistry";
+import { normalizeHeroSectionProps } from "../../lib/landing-hero-utils";
+import { onAuthStateChanged } from "@firebase/auth";
+import { auth } from "../../lib/firebase";
+import { getFirebaseAdminClaim } from "../../lib/landing-auth";
 
 import { obtenerProductos } from "../../lib/productos-db";
 import ProductoCard from "../../components/ProductoCard";
@@ -85,6 +90,9 @@ export default function LandingEditor() {
   const [hero, setHero] = useState<any>(null);
   const [featuredProducts, setFeaturedProducts] = useState<any[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
+  const sectionsRef = useRef<Section[]>([]);
+  const saveQueueRef = useRef(Promise.resolve());
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showAddModal, setShowAddModal] = useState<boolean>(false);
   const [addAfterIndex, setAddAfterIndex] = useState<number | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -108,10 +116,15 @@ export default function LandingEditor() {
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">(
     "desktop"
   );
+  const [heroImagePreviews, setHeroImagePreviews] = useState<
+    Record<string, string>
+  >({});
   const [activeHeroIndex, setActiveHeroIndex] = useState<Record<string, number>>({});
   const [editingPositionsSection, setEditingPositionsSection] = useState<string | null>(null);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [showFullPreview, setShowFullPreview] = useState<boolean>(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [hasAdminClaim, setHasAdminClaim] = useState<boolean | null>(null);
   const featuredScrollRef = useRef<HTMLDivElement | null>(null);
 
   // ============================
@@ -173,9 +186,9 @@ export default function LandingEditor() {
       profile_photo_url: c.photo || c.profile_photo_url || "",
     }));
     // Save as JSON string in googleComments section
-    const section = sections.find(s => s.type === "googleComments");
+    const section = sectionsRef.current.find(s => s.type === "googleComments");
     if (section) {
-      const updatedSections = sections.map(s =>
+      const updatedSections = sectionsRef.current.map(s =>
         s.id === section.id
           ? {
               ...s,
@@ -186,8 +199,7 @@ export default function LandingEditor() {
             }
           : s
       );
-      await saveLandingSections(updatedSections);
-      setSections(updatedSections);
+      await persistSections(updatedSections);
       // Also update selectedGoogleComments from saved section
       try {
         const parsed = JSON.parse(updatedSections.find(s => s.type === "googleComments")?.props?.comments || "[]");
@@ -255,10 +267,34 @@ export default function LandingEditor() {
   }, [showGoogleCommentsModal, sections]);
 
   /* ============================
+     AUTH FIREBASE (claim admin)
+  ============================ */
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        setHasAdminClaim(false);
+        setAuthReady(true);
+        return;
+      }
+      try {
+        setHasAdminClaim(await getFirebaseAdminClaim());
+      } catch {
+        setHasAdminClaim(false);
+      } finally {
+        setAuthReady(true);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  /* ============================
      CARGA INICIAL
   ============================ */
 
   useEffect(() => {
+    if (!authReady) return;
+
     async function fetchData() {
       setLoading(true);
       const [landingData, prods] = await Promise.all([
@@ -287,29 +323,116 @@ export default function LandingEditor() {
       // Migramos secciones antiguas (no JSON) al nuevo formato en memoria
       const rawSections: any[] = landingData?.sections ?? [];
       const migrated: Section[] = rawSections.map((s: any, index: number) => {
-        if (s && s.props) return s as Section;
+        let section: Section;
+        if (s && s.props) {
+          section = s as Section;
+        } else {
+          const inferredType: SectionType = (s && s.type) || "banner";
+          section = {
+            id: s.id || `section-${index}`,
+            type: inferredType,
+            props: {
+              title: s.title,
+              subtitle: s.subtitle,
+              content: s.content,
+              image: s.image || s.imageUrl || null,
+            },
+            styles: {},
+            order: s.order ?? index + 1,
+          };
+        }
 
-        const inferredType: SectionType = (s && s.type) || "banner";
-        return {
-          id: s.id || `section-${index}`,
-          type: inferredType,
-          props: {
-            title: s.title,
-            subtitle: s.subtitle,
-            content: s.content,
-            image: s.image || s.imageUrl || null,
-          },
-          styles: {},
-          order: s.order ?? index + 1,
-        };
+        if (section.type === "hero" && section.props) {
+          return {
+            ...section,
+            props: normalizeHeroSectionProps(section.props as Record<string, any>),
+          };
+        }
+        return section;
       });
       setSections(migrated);
+      sectionsRef.current = migrated;
 
       setLoading(false);
     }
 
     fetchData();
+  }, [authReady]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(heroImagePreviews).forEach((url) => {
+        if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+      });
+    };
+  }, [heroImagePreviews]);
+
+  useEffect(() => {
+    sectionsRef.current = sections;
+  }, [sections]);
+
+  const awaitPendingSaves = useCallback(
+    () => saveQueueRef.current.catch(() => {}),
+    []
+  );
+
+  const persistSections = useCallback(async (next: Section[]) => {
+    setSections(next);
+    sectionsRef.current = next;
+
+    const run = async () => {
+      setSaving(true);
+      try {
+        // Siempre guardar el estado más reciente (p. ej. imagen recién subida)
+        await saveLandingSections(sectionsRef.current);
+      } catch (error: any) {
+        console.error("Error guardando secciones:", error);
+        alert(
+          `No se pudo guardar en Firebase: ${error?.message || "error desconocido"}`
+        );
+        throw error;
+      } finally {
+        setSaving(false);
+      }
+    };
+
+    const queued = saveQueueRef.current.then(run, run);
+    saveQueueRef.current = queued.catch(() => {});
+    return queued;
   }, []);
+
+  const resolveHeroImageFromProps = (
+    props: Record<string, any>,
+    activeIdx: number
+  ) => {
+    const items = Array.isArray(props.items) ? props.items : [];
+    const activeItem = items[activeIdx];
+    return (
+      activeItem?.image ??
+      items.find((item) => item?.image)?.image ??
+      props.image ??
+      null
+    );
+  };
+
+  const setHeroImagePreview = (sectionId: string, file: File) => {
+    const previewUrl = URL.createObjectURL(file);
+    setHeroImagePreviews((prev) => {
+      const previous = prev[sectionId];
+      if (previous?.startsWith("blob:")) URL.revokeObjectURL(previous);
+      return { ...prev, [sectionId]: previewUrl };
+    });
+    return previewUrl;
+  };
+
+  const clearHeroImagePreview = (sectionId: string) => {
+    setHeroImagePreviews((prev) => {
+      const previous = prev[sectionId];
+      if (previous?.startsWith("blob:")) URL.revokeObjectURL(previous);
+      const { [sectionId]: _removed, ...rest } = prev;
+      return rest;
+    });
+  };
 
   /* ============================
      HERO
@@ -366,14 +489,20 @@ export default function LandingEditor() {
     field: string,
     value: any
   ) => {
-    const updated = [...sections];
+    const currentSections = sectionsRef.current;
+    const updated = [...currentSections];
     const current = updated[idx];
+    if (!current) return;
     const baseProps = {
       ...(current.props || {}),
       [field]: value,
     };
-    // If this is a hero section with items, update the active hero item instead
-    if (current.type === "hero" && Array.isArray(current.props?.items)) {
+    // If this is a hero section with carousel items, update the active hero item instead
+    if (
+      current.type === "hero" &&
+      Array.isArray(current.props?.items) &&
+      current.props.items.length > 0
+    ) {
       const items = ((current.props?.items as any[]) || []) as any[];
       const sectionId = current.id;
       const activeIdx = (activeHeroIndex[sectionId] ?? 0) as number;
@@ -382,42 +511,36 @@ export default function LandingEditor() {
       target[field] = value;
       newItems[activeIdx] = target;
       baseProps.items = newItems;
+      if (field === "image") {
+        baseProps.image = value;
+      }
     }
 
     updated[idx] = {
       ...current,
       props: baseProps,
     };
-    setSections(updated);
-    setSaving(true);
-    await saveLandingSections(updated);
-    setSaving(false);
+    await persistSections(updated);
   };
 
   const toggleSectionHidden = async (id: string) => {
-    const updated = sections.map((s) =>
+    const updated = sectionsRef.current.map((s) =>
       s.id === id ? { ...s, hidden: !s.hidden } : s
     );
-    setSections(updated);
-    setSaving(true);
-    await saveLandingSections(updated);
-    setSaving(false);
+    await persistSections(updated);
   };
 
   const duplicateSection = async (idx: number) => {
-    const original = sections[idx];
+    const original = sectionsRef.current[idx];
     if (!original) return;
     const clone: Section = {
       ...original,
       id: `section-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     };
-    const updated = [...sections];
+    const updated = [...sectionsRef.current];
     updated.splice(idx + 1, 0, clone);
     updated.forEach((s, i) => (s.order = i + 1));
-    setSections(updated);
-    setSaving(true);
-    await saveLandingSections(updated);
-    setSaving(false);
+    await persistSections(updated);
   };
 
   const handleSectionStyleChange = async (
@@ -425,8 +548,9 @@ export default function LandingEditor() {
     field: string,
     value: any
   ) => {
-    const updated = [...sections];
+    const updated = [...sectionsRef.current];
     const current = updated[idx];
+    if (!current) return;
     updated[idx] = {
       ...current,
       styles: {
@@ -434,10 +558,7 @@ export default function LandingEditor() {
         [field]: value,
       },
     };
-    setSections(updated);
-    setSaving(true);
-    await saveLandingSections(updated);
-    setSaving(false);
+    await persistSections(updated);
   };
   const handleFieldStyleChange = async (
     idx: number,
@@ -447,7 +568,7 @@ export default function LandingEditor() {
   ) => {
     // If this section is a hero with items and there's an active item,
     // delegate to the hero-item specific handler so styles are saved per-variant.
-    const sec = sections[idx];
+    const sec = sectionsRef.current[idx];
     const items = (sec?.props?.items as any[]) || [];
     const activeIdx = sec ? (activeHeroIndex[sec.id] as number | undefined) : undefined;
     if (sec && sec.type === "hero" && items.length > 0 && typeof activeIdx === "number") {
@@ -455,8 +576,9 @@ export default function LandingEditor() {
       return;
     }
 
-    const updated = [...sections];
+    const updated = [...sectionsRef.current];
     const current = updated[idx];
+    if (!current) return;
     const currentFieldStyles = current.fieldStyles || {};
     let currentStyle = currentFieldStyles[fieldName] || {};
 
@@ -482,10 +604,7 @@ export default function LandingEditor() {
         },
       },
     };
-    setSections(updated);
-    setSaving(true);
-    await saveLandingSections(updated);
-    setSaving(false);
+    await persistSections(updated);
   };
 
   const updateHeroItems = async (
@@ -516,7 +635,8 @@ export default function LandingEditor() {
       >;
     }[]
   ) => {
-    const updated = [...sections];
+    const currentSections = sectionsRef.current;
+    const updated = [...currentSections];
     const current = updated[sectionIndex];
     if (!current) return;
 
@@ -534,19 +654,18 @@ export default function LandingEditor() {
     }[];
 
     const newItems = updater(currentItems);
+    const activeIdx = activeHeroIndex[current.id] ?? 0;
+    const normalizedProps = normalizeHeroSectionProps({
+      ...(current.props || {}),
+      items: newItems,
+    });
 
     updated[sectionIndex] = {
       ...current,
-      props: {
-        ...(current.props || {}),
-        items: newItems,
-      },
+      props: normalizedProps,
     };
 
-    setSections(updated);
-    setSaving(true);
-    await saveLandingSections(updated);
-    setSaving(false);
+    await persistSections(updated);
     return newItems;
   };
 
@@ -626,6 +745,44 @@ export default function LandingEditor() {
     });
   };
 
+  const applySectionImageLocally = (
+    sectionIndex: number,
+    imageUrl: string,
+    options: { itemIndex?: number; fieldName?: string } = {}
+  ) => {
+    const updated = [...sectionsRef.current];
+    const current = updated[sectionIndex];
+    if (!current) return updated;
+
+    const fieldName = options.fieldName ?? "image";
+    const props = { ...(current.props || {}) };
+
+    if (typeof options.itemIndex === "number" && fieldName === "image") {
+      const items = Array.isArray(props.items) ? [...props.items] : [];
+      while (items.length <= options.itemIndex) {
+        items.push({});
+      }
+      items[options.itemIndex] = {
+        ...(items[options.itemIndex] || {}),
+        image: imageUrl,
+      };
+      props.items = items;
+      if (current.type === "hero") {
+        Object.assign(props, normalizeHeroSectionProps(props));
+      }
+    } else {
+      props[fieldName] = imageUrl;
+      if (current.type === "hero" && fieldName === "image") {
+        Object.assign(props, normalizeHeroSectionProps(props));
+      }
+    }
+
+    updated[sectionIndex] = { ...current, props };
+    setSections(updated);
+    sectionsRef.current = updated;
+    return updated;
+  };
+
   const handleHeroItemImage = async (
     e: ChangeEvent<HTMLInputElement>,
     sectionIndex: number,
@@ -634,17 +791,84 @@ export default function LandingEditor() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const url = await uploadLandingImage(
-      file,
-      `hero-${sectionIndex}-${itemIndex}`
-    );
+    const section = sectionsRef.current[sectionIndex];
+    if (!section) return;
 
-    await updateHeroItems(sectionIndex, (items) => {
-      const copy = [...items];
-      const current = copy[itemIndex] || {};
-      copy[itemIndex] = { ...current, image: url };
-      return copy;
-    });
+    setHeroImagePreview(section.id, file);
+
+    try {
+      await awaitPendingSaves();
+
+      const url = await uploadLandingImage(
+        file,
+        `hero-${sectionIndex}-${itemIndex}`
+      );
+
+      const updated = applySectionImageLocally(sectionIndex, url, { itemIndex });
+      const savedSection = updated[sectionIndex];
+      await patchLandingSectionImage(section.id, url, {
+        itemIndex,
+        sectionFallback: savedSection,
+        allSections: updated,
+      });
+      await persistSections(updated);
+      clearHeroImagePreview(section.id);
+    } catch (error: any) {
+      console.error("Error subiendo imagen del hero:", error);
+      clearHeroImagePreview(section.id);
+      alert(
+        error?.message ||
+          "No se pudo guardar la imagen. Verifica permisos de admin en Firebase Storage y Firestore."
+      );
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  const buildHeroPreviewSection = (
+    section: Section,
+    device: "desktop" | "mobile"
+  ) => {
+    const props = (section.props || {}) as Record<string, any>;
+    const rawItems = Array.isArray(props.items) ? props.items : [];
+    const activeIdx = activeHeroIndex[section.id] ?? 0;
+    const { items: _nestedItems, device: _device, ...baseProps } = props;
+
+    const resolvedImage =
+      heroImagePreviews[section.id] ??
+      resolveHeroImageFromProps(props, activeIdx);
+
+    const previewSection = { ...section } as any;
+
+    if (rawItems.length > 0) {
+      const activeSource = rawItems[activeIdx] ?? rawItems[0] ?? {};
+      const activeItem = {
+        ...baseProps,
+        ...activeSource,
+        image: resolvedImage,
+      };
+
+      previewSection.props = {
+        ...baseProps,
+        image: resolvedImage,
+        items: [activeItem],
+        device,
+      };
+      previewSection.fieldPositions =
+        activeSource.fieldPositions || section.fieldPositions || {};
+      previewSection.fieldStyles =
+        activeSource.fieldStyles || section.fieldStyles || {};
+    } else {
+      previewSection.props = {
+        ...baseProps,
+        image: resolvedImage,
+        device,
+      };
+      previewSection.fieldPositions = section.fieldPositions || {};
+      previewSection.fieldStyles = section.fieldStyles || {};
+    }
+
+    return previewSection;
   };
 
   const handleRemoveHeroItem = async (
@@ -671,7 +895,7 @@ export default function LandingEditor() {
     sectionIndex: number,
     fieldPositions: Record<string, { desktop?: any; mobile?: any }>
   ) => {
-    const updated = [...sections];
+    const updated = [...sectionsRef.current];
     const current = updated[sectionIndex];
     if (!current) return;
 
@@ -680,18 +904,13 @@ export default function LandingEditor() {
       fieldPositions,
     };
 
-    setSections(updated);
-    setSaving(true);
-    await saveLandingSections(updated);
-    setSaving(false);
+    await persistSections(updated);
   };
 
   // ──────── Crear callback memoizado para onPositionChange del editor ─────────
-  const [autosaveTimer, setAutosaveTimer] = useState<NodeJS.Timeout | null>(null);
-
   const createPositionChangeHandler = useCallback(
     (sectionIndex: number, itemIndex?: number) => (field: string, position: any) => {
-      const updated = [...sections];
+      const updated = [...sectionsRef.current];
       const current = updated[sectionIndex];
       if (!current) return;
 
@@ -730,26 +949,23 @@ export default function LandingEditor() {
         };
       }
 
+      sectionsRef.current = updated;
       setSections(updated);
 
-      // Autosave con debounce de 1s
-      if (autosaveTimer) clearTimeout(autosaveTimer);
-      const newTimer = setTimeout(async () => {
-        setSaving(true);
-        await saveLandingSections(updated);
-        setSaving(false);
+      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = setTimeout(() => {
+        void persistSections(sectionsRef.current);
       }, 1000);
-      setAutosaveTimer(newTimer);
     },
-    [sections, previewDevice, autosaveTimer]
+    [previewDevice, persistSections]
   );
 
   // Cleanup del timer al desmontar
   useEffect(() => {
     return () => {
-      if (autosaveTimer) clearTimeout(autosaveTimer);
+      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
     };
-  }, [autosaveTimer]);
+  }, []);
 
   const updateGalleryItems = async (
     sectionIndex: number,
@@ -758,7 +974,7 @@ export default function LandingEditor() {
       image?: string;
     }[]
   ) => {
-    const updated = [...sections];
+    const updated = [...sectionsRef.current];
     const current = updated[sectionIndex];
     if (!current) return;
 
@@ -777,10 +993,7 @@ export default function LandingEditor() {
       },
     };
 
-    setSections(updated);
-    setSaving(true);
-    await saveLandingSections(updated);
-    setSaving(false);
+    await persistSections(updated);
   };
 
   const handleAddGalleryItem = async (sectionIndex: number) => {
@@ -811,14 +1024,26 @@ export default function LandingEditor() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const url = await uploadLandingImage(file, `gallery-${sectionIndex}-${itemIndex}`);
+    try {
+      await awaitPendingSaves();
 
-    await updateGalleryItems(sectionIndex, (items) => {
-      const copy = [...items];
-      const current = copy[itemIndex] || {};
-      copy[itemIndex] = { ...current, image: url };
-      return copy;
-    });
+      const url = await uploadLandingImage(file, `gallery-${sectionIndex}-${itemIndex}`);
+      const updated = applySectionImageLocally(sectionIndex, url, { itemIndex });
+      const section = updated[sectionIndex];
+      if (section) {
+        await patchLandingSectionImage(section.id, url, {
+          itemIndex,
+          sectionFallback: section,
+          allSections: updated,
+        });
+        await persistSections(updated);
+      }
+    } catch (error: any) {
+      console.error("Error subiendo imagen de galería:", error);
+      alert(`No se pudo guardar la imagen: ${error?.message || "error desconocido"}`);
+    } finally {
+      e.target.value = "";
+    }
   };
 
   const handleRemoveGalleryItem = async (
@@ -1004,22 +1229,54 @@ export default function LandingEditor() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const url = await uploadLandingImage(file, `section-${idx}`);
+    const currentSections = sectionsRef.current;
+    const current = currentSections[idx];
+    if (!current) return;
 
-    const updated = [...sections];
-    const current = updated[idx];
-    updated[idx] = {
-      ...current,
-      props: {
-        ...(current.props || {}),
-        [fieldName]: url,
-      },
-    };
+    const heroItems = ((current?.props?.items as any[]) || []);
+    if (
+      current?.type === "hero" &&
+      heroItems.length > 0 &&
+      fieldName === "image"
+    ) {
+      const activeIdx = activeHeroIndex[current.id] ?? 0;
+      await handleHeroItemImage(e, idx, activeIdx);
+      return;
+    }
 
-    setSections(updated);
-    setSaving(true);
-    await saveLandingSections(updated);
-    setSaving(false);
+    if (current.type === "hero" && fieldName === "image") {
+      setHeroImagePreview(current.id, file);
+    }
+
+    try {
+      await awaitPendingSaves();
+
+      const url = await uploadLandingImage(file, `section-${idx}`);
+
+      const updated = applySectionImageLocally(idx, url, { fieldName });
+      const savedSection = updated[idx];
+      await patchLandingSectionImage(current.id, url, {
+        fieldName,
+        sectionFallback: savedSection,
+        allSections: updated,
+      });
+      await persistSections(updated);
+
+      if (current.type === "hero" && fieldName === "image") {
+        clearHeroImagePreview(current.id);
+      }
+    } catch (error: any) {
+      console.error("Error subiendo imagen de sección:", error);
+      if (current.type === "hero" && fieldName === "image") {
+        clearHeroImagePreview(current.id);
+      }
+      alert(
+        error?.message ||
+          "No se pudo guardar la imagen. Verifica permisos de admin en Firebase."
+      );
+    } finally {
+      e.target.value = "";
+    }
   };
 
   const updateFeaturedCategoryItems = async (
@@ -1036,7 +1293,7 @@ export default function LandingEditor() {
       link?: string;
     }[]
   ) => {
-    const updated = [...sections];
+    const updated = [...sectionsRef.current];
     const current = updated[sectionIndex];
     if (!current) return;
 
@@ -1056,10 +1313,7 @@ export default function LandingEditor() {
       },
     };
 
-    setSections(updated);
-    setSaving(true);
-    await saveLandingSections(updated);
-    setSaving(false);
+    await persistSections(updated);
   };
 
   const handleAddFeaturedCategoryItem = async (sectionIndex: number) => {
@@ -1095,14 +1349,29 @@ export default function LandingEditor() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const url = await uploadLandingImage(file, `featured-category-${sectionIndex}-${itemIndex}`);
+    try {
+      await awaitPendingSaves();
 
-    await updateFeaturedCategoryItems(sectionIndex, (items) => {
-      const copy = [...items];
-      const current = copy[itemIndex] || {};
-      copy[itemIndex] = { ...current, image: url };
-      return copy;
-    });
+      const url = await uploadLandingImage(
+        file,
+        `featured-category-${sectionIndex}-${itemIndex}`
+      );
+      const updated = applySectionImageLocally(sectionIndex, url, { itemIndex });
+      const section = updated[sectionIndex];
+      if (section) {
+        await patchLandingSectionImage(section.id, url, {
+          itemIndex,
+          sectionFallback: section,
+          allSections: updated,
+        });
+        await persistSections(updated);
+      }
+    } catch (error: any) {
+      console.error("Error subiendo imagen de categoría:", error);
+      alert(`No se pudo guardar la imagen: ${error?.message || "error desconocido"}`);
+    } finally {
+      e.target.value = "";
+    }
   };
 
   const handleRemoveFeaturedCategoryItem = async (
@@ -1124,31 +1393,26 @@ export default function LandingEditor() {
   const onDragEnd = async (result: DropResult) => {
     if (!result.destination) return;
 
-    const updated = Array.from(sections);
+    const updated = Array.from(sectionsRef.current);
     const [removed] = updated.splice(result.source.index, 1);
     updated.splice(result.destination.index, 0, removed);
 
     updated.forEach((s, i) => (s.order = i + 1));
 
-    setSections(updated);
-    setSaving(true);
-    await saveLandingSections(updated);
-    setSaving(false);
+    await persistSections(updated);
   };
 
   const moveSection = async (idx: number, direction: "up" | "down") => {
+    const currentSections = sectionsRef.current;
     const targetIndex = direction === "up" ? idx - 1 : idx + 1;
-    if (targetIndex < 0 || targetIndex >= sections.length) return;
+    if (targetIndex < 0 || targetIndex >= currentSections.length) return;
 
-    const updated = [...sections];
+    const updated = [...currentSections];
     const [moved] = updated.splice(idx, 1);
     updated.splice(targetIndex, 0, moved);
     updated.forEach((s, i) => (s.order = i + 1));
 
-    setSections(updated);
-    setSaving(true);
-    await saveLandingSections(updated);
-    setSaving(false);
+    await persistSections(updated);
   };
 
   const openAddModal = (afterIdx: number | null = null) => {
@@ -1161,9 +1425,9 @@ export default function LandingEditor() {
     setAddAfterIndex(null);
   };
 
-  const handleAddSectionType = (type: SectionType) => {
+  const handleAddSectionType = async (type: SectionType) => {
     const newSection = getDefaultSection(type);
-    const updated = [...sections];
+    const updated = [...sectionsRef.current];
 
     if (addAfterIndex === null) {
       updated.push(newSection);
@@ -1172,7 +1436,11 @@ export default function LandingEditor() {
     }
 
     updated.forEach((s, i) => (s.order = i + 1));
-    setSections(updated);
+    try {
+      await persistSections(updated);
+    } catch (error: any) {
+      console.error("Error guardando nueva sección:", error);
+    }
 
     closeAddModal();
   };
@@ -1181,12 +1449,20 @@ export default function LandingEditor() {
      RENDER
   ============================ */
 
-  if (loading)
+  if (!authReady || loading)
     return <div className="p-8 text-center flex flex-col items-center justify-center"><Loading3DIcon /><span className="mt-4 text-slate-400 dark:text-white/30 text-sm">Cargando landing...</span></div>;
 
   return (
     <div className="min-h-screen py-6 sm:py-12 bg-white dark:bg-slate-950 text-slate-900 dark:text-white px-6">
       <h1 className="text-2xl font-bold mb-6">Editor de Landing</h1>
+
+      {hasAdminClaim === false && (
+        <div className="mb-6 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 px-4 py-3 text-sm">
+          <strong>Sin permisos de admin en Firebase.</strong> Las imágenes se ven en preview pero no se guardan.
+          Ejecuta <code className="bg-amber-100 px-1 rounded">node scripts/set-admin.js tu@email.com</code>,
+          luego cierra sesión e inicia de nuevo en /login.
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         {/* Columna izquierda: editor */}
@@ -1353,7 +1629,24 @@ export default function LandingEditor() {
                                     {contentFields.map((field: any) => {
                                       let value = props[field.name] ?? "";
                                       if (section.type === "hero" && Array.isArray(heroItems) && heroItems.length > 0) {
-                                        value = (heroItems[activeHeroIdx] && (heroItems[activeHeroIdx][field.name] ?? "")) || "";
+                                        if (field.name === "image") {
+                                          value =
+                                            heroItems[activeHeroIdx]?.image ??
+                                            props.image ??
+                                            "";
+                                        } else {
+                                          value =
+                                            (heroItems[activeHeroIdx] &&
+                                              (heroItems[activeHeroIdx][field.name] ?? "")) ||
+                                            "";
+                                        }
+                                      }
+                                      if (
+                                        section.type === "hero" &&
+                                        field.name === "image" &&
+                                        heroImagePreviews[section.id]
+                                      ) {
+                                        value = heroImagePreviews[section.id];
                                       }
                                       const isStylable = field.stylable;
                                       const isActiveField = activeFieldStyles[section.id] === field.name;
@@ -1995,8 +2288,18 @@ export default function LandingEditor() {
                                             <label className="block text-xs text-slate-500">
                                               {field.label}
                                             </label>
+                                            {value && (
+                                              <div className="aspect-video rounded-md overflow-hidden bg-slate-100 dark:bg-slate-800">
+                                                <img
+                                                  src={value}
+                                                  alt={field.label}
+                                                  className="w-full h-full object-cover"
+                                                />
+                                              </div>
+                                            )}
                                             <input
                                               type="file"
+                                              accept="image/*"
                                               onChange={(e) =>
                                                 handleSectionImage(
                                                   e,
@@ -3088,11 +3391,12 @@ export default function LandingEditor() {
                                     <div className="bg-linear-to-b from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 py-6 px-4 overflow-x-auto min-h-fit">
                                       {(() => {
                                         const heroItems = (section.props?.items as any[]) || [];
-                                        const activeIdx = activeHeroIndex[section.id];
+                                        const activeIdx = activeHeroIndex[section.id] ?? 0;
+                                        const activeHeroItem = heroItems[activeIdx];
                                         const positionsToPass =
                                           section.type === "hero"
-                                            ? typeof activeIdx === "number"
-                                              ? heroItems[activeIdx]?.fieldPositions || {}
+                                            ? heroItems.length > 0
+                                              ? activeHeroItem?.fieldPositions || {}
                                               : (section.fieldPositions || {})
                                             : (section.fieldPositions || {});
 
@@ -3103,15 +3407,26 @@ export default function LandingEditor() {
                                             device={previewDevice}
                                             positions={positionsToPass}
                                             values={
-                                              section.type === "hero" && typeof activeIdx === "number" && heroItems[activeIdx]
-                                                ? heroItems[activeIdx]
+                                              section.type === "hero" && heroItems.length > 0 && activeHeroItem
+                                                ? {
+                                                    ...activeHeroItem,
+                                                    image:
+                                                      activeHeroItem.image ??
+                                                      (section.props as any)?.image ??
+                                                      null,
+                                                  }
                                                 : ((section.props as any) || {})
                                             }
                                             onPositionChange={createPositionChangeHandler(
                                               idx,
-                                              section.type === "hero" && typeof activeIdx === "number" ? activeIdx : undefined
+                                              section.type === "hero" && heroItems.length > 0 ? activeIdx : undefined
                                             )}
-                                            image={(section.props as any)?.image || (section.props as any)?.backgroundImage}
+                                            image={
+                                              heroImagePreviews[section.id] ||
+                                              activeHeroItem?.image ||
+                                              (section.props as any)?.image ||
+                                              (section.props as any)?.backgroundImage
+                                            }
                                           />
                                         );
                                       })()}
@@ -3122,9 +3437,11 @@ export default function LandingEditor() {
                                       type="button"
                                       className="w-full mx-4 px-3 py-2 rounded bg-purple-600 text-white text-xs font-medium hover:bg-purple-700 transition-colors"
                                       onClick={async () => {
-                                        setSaving(true);
-                                        await saveLandingSections(sections);
-                                        setSaving(false);
+                                        try {
+                                          await persistSections(sectionsRef.current);
+                                        } catch {
+                                          // persistSections ya muestra el error
+                                        }
                                       }}
                                       disabled={saving}
                                     >
@@ -3163,15 +3480,15 @@ export default function LandingEditor() {
             </button>
             <button
               onClick={async () => {
-                setSaving(true);
-                // Guardar secciones (borrador)
-                await saveLandingSections(sections);
-                // Guardar también la configuración actual de productos destacados
-                await updateFeaturedProducts(
-                  featuredProducts.map((p) => p.id || p)
-                );
-                setSaving(false);
-                alert("Secciones y productos destacados guardados como borrador");
+                try {
+                  await persistSections(sectionsRef.current);
+                  await updateFeaturedProducts(
+                    featuredProducts.map((p) => p.id || p)
+                  );
+                  alert("Secciones y productos destacados guardados como borrador");
+                } catch {
+                  // persistSections ya muestra el error
+                }
               }}
               className="bg-green-600 text-white px-4 py-2 rounded flex items-center gap-2 disabled:opacity-60"
               disabled={saving}
@@ -3188,14 +3505,21 @@ export default function LandingEditor() {
             <button
               onClick={async () => {
                 setSaving(true);
-                // Aseguramos que la configuración actual de destacados
-                // se copie primero a draft y luego a published
-                await updateFeaturedProducts(
-                  featuredProducts.map((p) => p.id || p)
-                );
-                await publishLanding();
-                setSaving(false);
-                alert("Landing publicada (hero, destacados y secciones)");
+                try {
+                  await saveQueueRef.current;
+                  await updateFeaturedProducts(
+                    featuredProducts.map((p) => p.id || p)
+                  );
+                  await publishLanding(sectionsRef.current);
+                  alert("Landing publicada (hero, destacados y secciones)");
+                } catch (error: any) {
+                  console.error("Error publicando landing:", error);
+                  alert(
+                    `No se pudo publicar: ${error?.message || "error desconocido"}`
+                  );
+                } finally {
+                  setSaving(false);
+                }
               }}
               className="bg-purple-700 text-white px-4 py-2 rounded flex items-center gap-2 disabled:opacity-60"
               disabled={saving}
@@ -3300,18 +3624,7 @@ export default function LandingEditor() {
                       } else if (section.type === "featuredCategories") {
                         previewSection.props = { ...(section.props || {}), device: previewDevice };
                       } else if (section.type === "hero") {
-                        const items = (section.props?.items as any[]) || [];
-                        const activeIdx = activeHeroIndex[section.id];
-                        if (typeof activeIdx === "number" && items[activeIdx]) {
-                          const item = items[activeIdx];
-                          previewSection.props = { ...(section.props || {}), items: [{ ...(section.props || {}), ...(item || {}) }], device: previewDevice };
-                          previewSection.fieldPositions = item.fieldPositions || {};
-                          previewSection.fieldStyles = item.fieldStyles || previewSection.fieldStyles || {};
-                        } else {
-                          previewSection.props = { ...(section.props || {}), device: previewDevice };
-                          previewSection.fieldPositions = section.fieldPositions || {};
-                          previewSection.fieldStyles = previewSection.fieldStyles || section.fieldStyles || {};
-                        }
+                        previewSection = buildHeroPreviewSection(section, previewDevice);
                       } else {
                         previewSection.props = { ...(section.props || {}), device: previewDevice };
                       }
@@ -3328,7 +3641,12 @@ export default function LandingEditor() {
                           })
                         );
                       }
-                      return <SectionRenderer key={section.id} section={previewSection} />;
+                      return (
+                        <SectionRenderer
+                          key={`${section.id}-${previewSection.props?.image || "no-image"}-${previewDevice}`}
+                          section={previewSection}
+                        />
+                      );
                     })}
                       {/* Botón para abrir modal de selección de comentarios Google Maps */}
                       <div className="my-6">
@@ -3423,25 +3741,19 @@ export default function LandingEditor() {
                         } else if (section.type === "featuredCategories") {
                           previewSection.props = { ...(section.props || {}), device: previewDevice };
                         } else if (section.type === "hero") {
-                          const items = (section.props?.items as any[]) || [];
-                          const activeIdx = activeHeroIndex[section.id];
-                            if (typeof activeIdx === "number" && items[activeIdx]) {
-                              const item = items[activeIdx];
-                              previewSection.props = { ...(section.props || {}), items: [{ ...(section.props || {}), ...(item || {}) }], device: previewDevice };
-                              previewSection.fieldPositions = item.fieldPositions || {};
-                              previewSection.fieldStyles = item.fieldStyles || previewSection.fieldStyles || {};
-                            } else {
-                              previewSection.props = { ...(section.props || {}), device: previewDevice };
-                              previewSection.fieldPositions = section.fieldPositions || {};
-                              previewSection.fieldStyles = previewSection.fieldStyles || section.fieldStyles || {};
-                            }
+                          previewSection = buildHeroPreviewSection(section, previewDevice);
                         } else {
                           previewSection.props = { ...(section.props || {}), device: previewDevice };
                         }
 
                         // debug logs removed
 
-                        return <SectionRenderer key={section.id} section={previewSection} />;
+                        return (
+                        <SectionRenderer
+                          key={`${section.id}-${previewSection.props?.image || "no-image"}-${previewDevice}`}
+                          section={previewSection}
+                        />
+                      );
                       })}
                   </main>
               </div>

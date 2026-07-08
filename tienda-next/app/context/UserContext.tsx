@@ -2,7 +2,7 @@
 import { createContext, useContext, useState, useEffect, useRef, ReactNode } from "react";
 import { getInitialFavorites, getInitialCart, saveFavorites, saveCart, mergeGuestCartIntoUser } from "./userLocalStorage";
 import { auth } from "../lib/firebase";
-import { onIdTokenChanged, getIdToken, getIdTokenResult } from "firebase/auth";
+import { onIdTokenChanged, getIdToken, getIdTokenResult } from "@firebase/auth";
 import { Loading3DIcon } from "../components/Loading3DIcon";
 
 
@@ -49,8 +49,8 @@ const UserContext = createContext<UserContextType>({
 
 export function UserProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
-  const [favoritos, setFavoritos] = useState([]);
-  const [carrito, setCarrito] = useState([]);
+  const [favoritos, setFavoritos] = useState<any[]>([]);
+  const [carrito, setCarrito] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   // Controla si el carrito ya fue cargado desde localStorage (evita sobreescribir en la carga inicial)
   const cartLoadedRef = useRef(false);
@@ -147,18 +147,18 @@ export function UserProvider({ children }: { children: ReactNode }) {
   }, [carrito]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Métodos para favoritos
-  const addFavorito = (producto) => {
+  const addFavorito = (producto: any) => {
     setFavoritos((prev) => {
       if (prev.find((p) => p.id === producto.id)) return prev;
       return [...prev, producto];
     });
   };
-  const removeFavorito = (id) => {
+  const removeFavorito = (id: string) => {
     setFavoritos((prev) => prev.filter((p) => p.id !== id));
   };
 
   // Métodos para carrito
-  const addCarrito = (producto) => {
+  const addCarrito = (producto: any) => {
     setCarrito((prev) => {
       // Si ya existe, reemplaza la cantidad
       if (prev.find((p) => p.id === producto.id)) {
@@ -169,7 +169,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
       return [...prev, { ...producto, cantidad: producto.cantidad || 1 }];
     });
   };
-  const removeCarrito = (id) => {
+  const removeCarrito = (id: string) => {
     setCarrito((prev) => prev.filter((p) => p.id !== id));
   };
 

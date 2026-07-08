@@ -10,7 +10,7 @@ function buildVerificationEmailHTML(verificationLink: string): string {
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta http-equiv="X-UA-Compatible" content="IE=edge"/>
-  <title>Verifica tu correo — TecnoThings</title>
+  <title>Verifica tu correo — Mi Rifa</title>
   <style>
     body { margin: 0; padding: 0; font-family: Arial, sans-serif; }
     table { border-collapse: collapse; }
@@ -25,8 +25,8 @@ function buildVerificationEmailHTML(verificationLink: string): string {
           
           <!-- Header simple -->
           <tr>
-            <td style="background:#6d28d9;padding:20px;text-align:center;color:#fff;">
-              <h1 style="margin:0;font-size:24px;font-weight:bold;">TecnoThings</h1>
+            <td style="background:#f59e0b;padding:20px;text-align:center;color:#fff;">
+              <h1 style="margin:0;font-size:24px;font-weight:bold;">Mi Rifa</h1>
             </td>
           </tr>
 
@@ -34,12 +34,12 @@ function buildVerificationEmailHTML(verificationLink: string): string {
           <tr>
             <td style="padding:30px;color:#333;font-size:14px;line-height:1.6;">
               <p>Hola,</p>
-              <p>Has solicitado verificar tu correo electrónico en TecnoThings. Haz clic en el botón de abajo para confirmar tu identidad.</p>
+              <p>Has solicitado verificar tu correo electrónico en Mi Rifa. Haz clic en el botón de abajo para confirmar tu identidad.</p>
               
               <!-- Botón simple -->
               <table cellpadding="0" cellspacing="0" style="margin:20px 0;">
                 <tr>
-                  <td style="background:#6d28d9;padding:12px 30px;border-radius:4px;">
+                  <td style="background:#f59e0b;padding:12px 30px;border-radius:4px;">
                     <a href="${verificationLink}" style="color:#fff;text-decoration:none;font-weight:bold;display:block;">
                       Verificar correo
                     </a>
@@ -47,7 +47,7 @@ function buildVerificationEmailHTML(verificationLink: string): string {
                 </tr>
               </table>
 
-              <p style="color:#666;font-size:12px;">O accede aquí: <a href="${verificationLink}" style="color:#6d28d9;word-break:break-all;">${verificationLink}</a></p>
+              <p style="color:#666;font-size:12px;">O accede aquí: <a href="${verificationLink}" style="color:#f59e0b;word-break:break-all;">${verificationLink}</a></p>
               
               <p style="color:#999;font-size:12px;margin-top:20px;padding-top:20px;border-top:1px solid #eee;">
                 Este enlace expirará en 24 horas. Si no lo solicitaste, ignora este mensaje.
@@ -58,7 +58,7 @@ function buildVerificationEmailHTML(verificationLink: string): string {
           <!-- Footer -->
           <tr>
             <td style="background:#f9f9f9;padding:15px;text-align:center;font-size:11px;color:#999;border-top:1px solid #eee;">
-              © ${new Date().getFullYear()} TecnoThings. No responder a este correo.
+              © ${new Date().getFullYear()} Mi Rifa. No responder a este correo.
             </td>
           </tr>
         </table>
@@ -99,13 +99,13 @@ export async function POST(req: NextRequest) {
 
     console.log("[send-verification-email] Iniciando envío:", {
       to: email,
-      from: "noreply@tecnothings.com",
+      from: "noreply@mirifa.com",
       apiKeyExists: !!process.env.RESEND_API_KEY,
     });
 
     // Enviar SOLO con el dominio verificado
     const emailResponse = await resend.emails.send({
-      from: "noreply@tecnothings.com",
+      from: "noreply@mirifa.com",
       to: email,
       subject: "Verifica tu cuenta",
       html: buildVerificationEmailHTML(verificationLink),
@@ -114,11 +114,11 @@ export async function POST(req: NextRequest) {
         "X-MSMail-Priority": "Normal",
         "Precedence": "transactional",
         "X-Mailer": "Resend",
-        "List-Unsubscribe": "<mailto:unsubscribe@technothings.com>",
+        "List-Unsubscribe": "<mailto:unsubscribe@mirifa.com>",
         "X-Entity-Ref-ID": "transactional",
         "X-Auto-Response-Suppress": "All",
       },
-      reply_to: "soporte@tecnothings.com",
+      replyTo: "soporte@mirifa.com",
     });
 
     console.log("[send-verification-email] Respuesta de Resend:", emailResponse);

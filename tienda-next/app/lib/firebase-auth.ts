@@ -1,4 +1,4 @@
-import { sendPasswordResetEmail as _sendPasswordResetEmail } from "firebase/auth";
+import { sendPasswordResetEmail as _sendPasswordResetEmail } from "@firebase/auth";
 import { auth } from "./firebase";
 import {
 	signInWithEmailAndPassword,
@@ -6,7 +6,7 @@ import {
 	onAuthStateChanged,
 	getIdToken,
 	User,
-} from "firebase/auth";
+} from "@firebase/auth";
 import { registerWithRateLimit, loginWithRateLimit } from "./device-id-client";
 
 // RECUPERAR CONTRASEÑA
@@ -24,11 +24,11 @@ export async function loginUser(email: string, password: string) {
 		const userCredential = await signInWithEmailAndPassword(auth, email, password);
 		const user = userCredential.user;
 		
-		// Validar que el email esté verificado
-		if (!user.emailVerified) {
-			await signOut(auth);
-			throw new Error("Debes verificar tu correo electrónico antes de iniciar sesión. Revisa tu email y haz clic en el enlace de verificación.");
-		}
+		// Verificación de correo deshabilitada temporalmente
+		// if (!user.emailVerified) {
+		// 	await signOut(auth);
+		// 	throw new Error("Debes verificar tu correo electrónico antes de iniciar sesión. Revisa tu email y haz clic en el enlace de verificación.");
+		// }
 		
 		const idToken = await getIdToken(user, true);
 		return { success: true, user, idToken };

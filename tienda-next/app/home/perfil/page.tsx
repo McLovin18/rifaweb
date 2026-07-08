@@ -1,12 +1,12 @@
 
 "use client";
 import React, { useEffect, useState, useRef } from "react";
-import { getAuth, updateProfile } from "firebase/auth";
+import { getAuth, updateProfile } from "@firebase/auth";
 import { app, storage } from "../../lib/firebase";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { ref, uploadBytes, getDownloadURL } from "@firebase/storage";
 
 export default function PerfilPage() {
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState<any>(null);
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [photoURL, setPhotoURL] = useState("");
@@ -14,7 +14,7 @@ export default function PerfilPage() {
   const [savingPhone, setSavingPhone] = useState(false);
   const [editName, setEditName] = useState(false);
   const [loading, setLoading] = useState(false);
-  const fileInputRef = useRef(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const auth = getAuth(app);
@@ -55,8 +55,8 @@ export default function PerfilPage() {
     setLoading(false);
   };
 
-  const handlePhotoChange = async (e) => {
-    const file = e.target.files[0];
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
     if (!file || !user) return;
     setLoading(true);
     try {
@@ -76,7 +76,7 @@ export default function PerfilPage() {
       console.log("[Perfil] URL de imagen subida:", url);
       setPhotoURL(url);
       await updateProfile(user, { photoURL: url });
-    } catch (e) {
+    } catch (e: any) {
       console.error("[Perfil] Error al subir imagen:", e);
       alert("Error al subir la foto de perfil: " + (e?.message || e));
     }
@@ -113,7 +113,7 @@ export default function PerfilPage() {
         <div className="relative mb-6">
           <div
             className="w-24 h-24 rounded-full bg-gray-200 dark:bg-[#2d1742] flex items-center justify-center overflow-hidden border-4 border-[#3a1859] dark:border-white cursor-pointer"
-            onClick={() => fileInputRef.current && fileInputRef.current.click()}
+            onClick={() => fileInputRef.current?.click()}
             title="Cambiar foto de perfil"
           >
             {photoURL ? (
@@ -132,7 +132,7 @@ export default function PerfilPage() {
               onChange={handlePhotoChange}
             />
           </div>
-          <span className="block text-xs text-center text-[#3a1859] dark:text-white mt-2 cursor-pointer" onClick={() => fileInputRef.current && fileInputRef.current.click()}>
+          <span className="block text-xs text-center text-[#3a1859] dark:text-white mt-2 cursor-pointer" onClick={() => fileInputRef.current?.click()}>
             Cambiar foto
           </span>
         </div>

@@ -12,7 +12,7 @@ import {
   runTransaction,
   increment,
   writeBatch,
-} from "firebase/firestore";
+} from "@firebase/firestore";
 import admin from "./firebase-admin";
 
 const COLLECTION = "ordenes";

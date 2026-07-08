@@ -1,171 +1,269 @@
 "use client";
 import React, { useEffect, useState } from "react";
-import ProductoCard from "../components/ProductoCard";
-import { obtenerProductosDestacados, onProductosDestacadosChange } from "../lib/productos-db";
+import { obtenerRifaActiva, Rifa, diasHastaSorteo } from "../lib/rifas-db";
+import { obtenerBoletosPorParticipante, Boleto } from "../lib/boletos-db";
+import { obtenerParticipantePorId, Participante } from "../lib/participantes-db";
 import { Loading3DIcon } from "../components/Loading3DIcon";
-import { getCurrentUser } from "../lib/firebase-auth";
-import dynamic from "next/dynamic";
+import { useUser } from "../context/UserContext";
+import { useRouter } from "next/navigation";
 
-const PopToolOnboarding = dynamic(() => import("../components/PopToolOnboarding"), { ssr: false });
+function formatDateLong(ymd: string) {
+  const fecha = new Date(ymd + "T00:00:00");
+  return fecha.toLocaleDateString("es-ES", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+}
 
 export default function HomePage() {
-  const [productosDestacados, setProductosDestacados] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [userName, setUserName] = useState("");
-  const [showOnboarding, setShowOnboarding] = useState(false);
-  const [isDesktop, setIsDesktop] = useState(false);
+  const [rifa, setRifa] = useState<Rifa | null>(null);
+  const [misBoletos, setMisBoletos] = useState<Boleto[]>([]);
+  const [participante, setParticipante] = useState<Participante | null>(null);
+  const { user, carrito } = useUser();
+  const router = useRouter();
 
   useEffect(() => {
-    function check() {
-      setIsDesktop(window.innerWidth >= 768);
-    }
-    check();
-    window.addEventListener("resize", check);
-    return () => window.removeEventListener("resize", check);
-  }, []);
-
-  // Mostrar PopTool solo la primera vez
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const already = localStorage.getItem("poptool_onboarding_done");
-    if (!already) setShowOnboarding(true);
-  }, []);
-
-  useEffect(() => {
-    async function fetchUser() {
+    async function fetchData() {
+      if (!user?.uid) return;
+      setLoading(true);
       try {
-        const user = await getCurrentUser();
-        if (user?.displayName) setUserName(user.displayName);
-      } catch {}
+        const [rifaActiva, boletos, participanteData] = await Promise.all([
+          obtenerRifaActiva(),
+          obtenerBoletosPorParticipante(user.uid),
+          obtenerParticipantePorId(user.uid),
+        ]);
+        setRifa(rifaActiva);
+        setMisBoletos(boletos);
+        setParticipante(participanteData);
+      } catch (error) {
+        console.error("Error al cargar datos:", error);
+      } finally {
+        setLoading(false);
+      }
     }
-    fetchUser();
-  }, []);
+    fetchData();
+  }, [user]);
 
-  useEffect(() => {
-    setLoading(true);
-    // Usar listener en tiempo real para que se actualice cuando cambien los productos destacados
-    const unsubscribe = onProductosDestacadosChange((productos) => {
-      setProductosDestacados(productos);
-      setLoading(false);
-    });
-    
-    return () => unsubscribe();
-  }, []);
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-amber-50 to-orange-50 flex items-center justify-center">
+        <Loading3DIcon />
+      </div>
+    );
+  }
+
+  const dias = rifa ? diasHastaSorteo(rifa.fechaSorteo) : null;
+  const countdownLabel = dias === null ? "" : dias > 1 ? `Faltan ${dias} días` : dias === 1 ? "¡Es mañana!" : dias === 0 ? "¡Es hoy!" : "Sorteo vencido";
+  const esUrgente = dias !== null && dias <= 2;
+
+  const boletosVendidos = misBoletos.filter(b => b.estado === "vendido").length;
+  const boletosReservados = misBoletos.filter(b => b.estado === "reservado").length;
 
   return (
-    <>
-      {showOnboarding && isDesktop && (
-        <PopToolOnboarding onFinish={() => {
-          setShowOnboarding(false);
-          if (typeof window !== "undefined") {
-            localStorage.setItem("poptool_onboarding_done", "1");
-          }
-        }} key="contextual" />
-      )}
+    <div className="min-h-screen bg-gradient-to-br from-amber-50 to-orange-50">
+      {/* Header */}
+      <div className="bg-white border-b border-slate-200 shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 py-8">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-3xl font-bold text-slate-800">
+                ¡Hola, {user?.displayName || "Participante"}! 👋
+              </h1>
+              <p className="text-slate-600 mt-1">Bienvenido a tu panel de participante</p>
+            </div>
+            {rifa && (
+              <div className={`px-4 py-2 rounded-full text-sm font-bold ${
+                esUrgente ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"
+              }`}>
+                {countdownLabel}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
 
-      <div className="min-h-screen flex flex-col bg-[#f3e8ff] dark:bg-[#1e1b2e] text-[#3a1859] dark:text-white transition-colors">
+      <div className="max-w-7xl mx-auto px-4 py-8">
+        {/* Stats Cards */}
+        <div className="grid md:grid-cols-4 gap-4 mb-8">
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:shadow-md transition-all cursor-pointer" onClick={() => router.push("/home/boletos")}>
+            <div className="flex items-center justify-between mb-4">
+              <span className="material-icons-round text-3xl text-amber-600">confirmation_number</span>
+              <span className="text-2xl font-bold text-slate-800">{misBoletos.length}</span>
+            </div>
+            <p className="text-sm text-slate-600">Total boletos</p>
+          </div>
 
-        {/* Hero section */}
-        <div className="w-full bg-gradient-to-b from-[#7b68ee] via-[#a78bfa] to-[#f3e8ff] dark:from-[#3a1859] dark:via-[#7b68ee] dark:to-[#1e1b2e] px-4 pt-14 pb-16 text-center">
-          <div className="max-w-xl mx-auto">
-            <p className="text-black text-sm font-medium uppercase tracking-widest mb-3">
-              Tu tienda de tecnología
-            </p>
-            <h1 className="text-3xl md:text-5xl font-extrabold text-[#3a1859] dark:text-white mb-4 leading-tight">
-              ¡Bienvenido{userName ? `, ${userName}` : "Cliente"}! 👋
-            </h1>
-            <p className="text-[#5a2ca0] dark:text-[#a78bfa] text-base md:text-lg">
-              Descubre los mejores productos tech al mejor precio.
-            </p>
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:shadow-md transition-all cursor-pointer" onClick={() => router.push("/home/boletos")}>
+            <div className="flex items-center justify-between mb-4">
+              <span className="material-icons-round text-3xl text-green-600">check_circle</span>
+              <span className="text-2xl font-bold text-slate-800">{boletosVendidos}</span>
+            </div>
+            <p className="text-sm text-slate-600">Boletos comprados</p>
+          </div>
+
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:shadow-md transition-all cursor-pointer" onClick={() => router.push("/home/boletos-seleccionados")}>
+            <div className="flex items-center justify-between mb-4">
+              <span className="material-icons-round text-3xl text-blue-600">shopping_cart</span>
+              <span className="text-2xl font-bold text-slate-800">{carrito?.length || 0}</span>
+            </div>
+            <p className="text-sm text-slate-600">En selección</p>
+          </div>
+
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:shadow-md transition-all cursor-pointer" onClick={() => router.push("/home/compras")}>
+            <div className="flex items-center justify-between mb-4">
+              <span className="material-icons-round text-3xl text-purple-600">receipt_long</span>
+              <span className="text-2xl font-bold text-slate-800">${participante?.totalGastado?.toFixed(2) || "0.00"}</span>
+            </div>
+            <p className="text-sm text-slate-600">Total gastado</p>
           </div>
         </div>
 
-        {/* Wave divider */}
-        <div className="w-full overflow-hidden -mt-1 leading-none">
-          <svg viewBox="0 0 1440 48" xmlns="http://www.w3.org/2000/svg" className="w-full block fill-[#a78bfa] dark:fill-[#3a1859]">
-            <path d="M0,48 C360,0 1080,96 1440,48 L1440,0 L0,0 Z" />
-          </svg>
-        </div>
+        {/* Rifa Activa Card */}
+        {rifa && (
+          <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-6 mb-8">
+            <div className="flex flex-col md:flex-row gap-6">
+              {rifa.premioImagenUrl && (
+                <div className="md:w-48 h-48 rounded-xl overflow-hidden bg-gradient-to-br from-amber-100 to-orange-100 shrink-0">
+                  <img src={rifa.premioImagenUrl} alt={rifa.premioNombre} className="w-full h-full object-cover" />
+                </div>
+              )}
+              <div className="flex-1">
+                <div className="flex items-start justify-between mb-4">
+                  <div>
+                    <span className="text-xs font-semibold text-amber-600 uppercase tracking-wide">Rifa activa</span>
+                    <h2 className="text-2xl font-bold text-slate-800 mt-1">{rifa.nombre}</h2>
+                    <p className="text-slate-600">🏆 {rifa.premioNombre}</p>
+                  </div>
+                  <button
+                    onClick={() => router.push("/home/boletos")}
+                    className="px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-600 text-white font-semibold rounded-xl hover:shadow-lg transition-all"
+                  >
+                    Comprar boletos
+                  </button>
+                </div>
 
-        {/* Exploración CTA */}
-        <div className="w-full bg-gradient-to-r from-purple-50 to-purple-100 dark:from-slate-800 dark:to-slate-900 px-4 py-16">
-          <div className="max-w-6xl mx-auto">
-            <div className="flex flex-col md:flex-row items-center justify-between gap-8">
-              <div>
-                <h2 className="text-2xl md:text-4xl font-extrabold text-slate-900 dark:text-white mb-3 leading-tight">
-                  Encuentra todo lo que necesitas
-                </h2>
-                <p className="text-slate-600 dark:text-slate-300 text-lg">
-                  Explora nuestras categorías o usa la búsqueda para encontrar exactamente lo que necesitas
-                </p>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
-                <a
-                  href="/home/products-by-category"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#7b68ee] hover:bg-[#6d28d9] text-white font-bold rounded-xl transition-colors shadow-md"
-                >
-                  <span className="text-sm">Categorías</span>
-                </a>
-                <button
-                  onClick={() => {
-                    // Disparar evento para activar el buscador del navbar
-                    window.dispatchEvent(new CustomEvent("activateNavbarSearch"));
-                  }}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-white dark:bg-slate-700 text-[#7b68ee] dark:text-purple-300 font-bold rounded-xl transition-colors shadow-md border-2 border-[#7b68ee] dark:border-purple-400 hover:bg-slate-50 dark:hover:bg-slate-600"
-                >
-                  <span className="material-icons-round text-xl">search</span>
-                  <span className="text-sm">Buscar</span>
-                </button>
+                <div className="grid grid-cols-3 gap-4 mb-4">
+                  <div>
+                    <p className="text-xs text-slate-500">Precio por boleto</p>
+                    <p className="text-lg font-bold text-slate-800">${rifa.precioBoleto?.toFixed(2)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-500">Total boletos</p>
+                    <p className="text-lg font-bold text-slate-800">{rifa.totalBoletos}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-500">Fecha sorteo</p>
+                    <p className="text-lg font-bold text-slate-800">{formatDateLong(rifa.fechaSorteo)}</p>
+                  </div>
+                </div>
+
+                {boletosReservados > 0 && (
+                  <div className="bg-amber-50 rounded-xl p-4 border border-amber-200">
+                    <p className="text-sm font-semibold text-amber-800 mb-2">
+                      Tienes {boletosReservados} boleto(s) reservado(s)
+                    </p>
+                    <p className="text-xs text-amber-700">
+                      Completa el pago para confirmar tu participación.
+                    </p>
+                    <button
+                      onClick={() => router.push("/home/compras")}
+                      className="mt-2 text-sm font-semibold text-amber-600 hover:text-amber-800"
+                    >
+                      Ver mis compras →
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* Products section */}
-        <div className="w-full mx-auto px-0 sm:px-4 py-10 max-w-full sm:max-w-6xl">
-          <div className="flex flex-col items-center mb-8 gap-4">
-            <div className="w-full">
-              <h2 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white text-center">
-                Productos destacados
-              </h2>
-              <p className="text-slate-500 dark:text-slate-400 text-sm mt-1 text-center">
-                Selección especial para ti
-              </p>
-            </div>
-            <a
-              href="/home/productos"
-              className="text-sm text-blue-500 hover:text-blue-600 dark:hover:text-blue-400 font-medium transition-colors whitespace-nowrap"
+        {/* Mis Últimos Boletos */}
+        <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-6 mb-8">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-bold text-slate-800">Mis últimos boletos</h2>
+            <button
+              onClick={() => router.push("/home/boletos")}
+              className="text-sm font-semibold text-amber-600 hover:text-amber-800"
             >
               Ver todos →
-            </a>
+            </button>
           </div>
 
-          {loading ? (
-            <div className="flex flex-col items-center justify-center py-32 gap-4">
-              <Loading3DIcon />
-              <p className="text-slate-400 dark:text-slate-500 text-sm">Cargando productos...</p>
-            </div>
-          ) : productosDestacados.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-24 gap-3">
-              <div className="w-14 h-14 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-                <svg className="w-7 h-7 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
-                </svg>
-              </div>
-              <p className="text-slate-500 dark:text-slate-400 font-medium">No hay productos destacados</p>
-              <a href="/productos" className="text-sm text-blue-500  hover:underline">
-                Ver todos los productos
-              </a>
+          {misBoletos.length === 0 ? (
+            <div className="text-center py-8">
+              <span className="text-4xl mb-3 block">🎟️</span>
+              <p className="text-slate-600 mb-4">Aún no tienes boletos</p>
+              <button
+                onClick={() => router.push("/home/boletos")}
+                className="px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-600 text-white font-semibold rounded-xl hover:shadow-lg transition-all"
+              >
+                Comprar mi primer boleto
+              </button>
             </div>
           ) : (
-            <div className="grid pb-10 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-              {productosDestacados.map((p) => (
-                <ProductoCard key={p.id} producto={p} showCart={true} showEye={true} />
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
+              {misBoletos.slice(0, 6).map((boleto) => (
+                <div
+                  key={boleto.id}
+                  className={`aspect-square rounded-xl border-2 flex flex-col items-center justify-center ${
+                    boleto.estado === "vendido"
+                      ? "bg-green-50 border-green-200"
+                      : boleto.estado === "reservado"
+                        ? "bg-amber-50 border-amber-200"
+                        : "bg-slate-50 border-slate-200"
+                  }`}
+                >
+                  <span className="text-2xl font-bold text-slate-800">{boleto.numero}</span>
+                  <span className={`text-xs mt-1 px-2 py-0.5 rounded-full ${
+                    boleto.estado === "vendido"
+                      ? "bg-green-100 text-green-700"
+                      : boleto.estado === "reservado"
+                        ? "bg-amber-100 text-amber-700"
+                        : "bg-slate-100 text-slate-700"
+                  }`}>
+                    {boleto.estado === "vendido" ? "Comprado" : boleto.estado === "reservado" ? "Reservado" : boleto.estado}
+                  </span>
+                </div>
               ))}
             </div>
           )}
         </div>
+
+        {/* Accesos rápidos */}
+        <div className="grid md:grid-cols-3 gap-4">
+          <button
+            onClick={() => router.push("/home/boletos")}
+            className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 text-left hover:shadow-md transition-all group"
+          >
+            <div className="flex items-center gap-3 mb-3">
+              <span className="material-icons-round text-3xl text-amber-600 group-hover:text-amber-700 transition-colors">add_shopping_cart</span>
+              <h3 className="font-bold text-slate-800">Comprar boletos</h3>
+            </div>
+            <p className="text-sm text-slate-600">Selecciona tus números de la suerte</p>
+          </button>
+
+          <button
+            onClick={() => router.push("/home/ganadores")}
+            className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 text-left hover:shadow-md transition-all group"
+          >
+            <div className="flex items-center gap-3 mb-3">
+              <span className="material-icons-round text-3xl text-purple-600 group-hover:text-purple-700 transition-colors">emoji_events</span>
+              <h3 className="font-bold text-slate-800">Ver ganadores</h3>
+            </div>
+            <p className="text-sm text-slate-600">Historial de rifas y ganadores</p>
+          </button>
+
+          <button
+            onClick={() => router.push("/home/perfil")}
+            className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 text-left hover:shadow-md transition-all group"
+          >
+            <div className="flex items-center gap-3 mb-3">
+              <span className="material-icons-round text-3xl text-blue-600 group-hover:text-blue-700 transition-colors">person</span>
+              <h3 className="font-bold text-slate-800">Mi perfil</h3>
+            </div>
+            <p className="text-sm text-slate-600">Actualiza tu información personal</p>
+          </button>
+        </div>
       </div>
-    </>
+    </div>
   );
 }

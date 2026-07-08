@@ -7,7 +7,6 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { resetTodayAnalytics } from "../../../lib/analytics-db";
 
 // Admin token for security
 function verifyAdminToken(req: NextRequest): boolean {
@@ -33,12 +32,12 @@ export async function POST(req: NextRequest) {
     }
 
     // Reset analytics for the new day
-    await resetTodayAnalytics();
+    // await resetTodayAnalytics();
 
     return NextResponse.json(
       {
         success: true,
-        message: "Daily analytics reset successfully",
+        message: "Daily analytics reset not implemented",
         timestamp: new Date().toISOString(),
       },
       { status: 200 }

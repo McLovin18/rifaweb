@@ -20,23 +20,23 @@ function buildOrderEmailHTML(orden: any): string {
   <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:white;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,0.1);">
     <tr>
       <td>
-        <!-- Header con gradiente púrpura -->
-        <table width="100%" cellpadding="0" cellspacing="0" style="background:linear-gradient(135deg, #6d28d9 0%, #7c3aed 100%);border-radius:12px 12px 0 0;">
+        <!-- Header con gradiente naranja -->
+        <table width="100%" cellpadding="0" cellspacing="0" style="background:linear-gradient(135deg, #f59e0b 0%, #d97706 100%);border-radius:12px 12px 0 0;">
           <tr>
             <td style="padding:32px;text-align:center;color:white;">
-              <h1 style="margin:0 0 8px;font-size:28px;font-weight:bold;">🛍️ TecnoThings</h1>
-              <p style="margin:0;font-size:14px;opacity:0.9;">Tu orden ha sido recibida</p>
+              <h1 style="margin:0 0 8px;font-size:28px;font-weight:bold;">🎟️ Mi Rifa</h1>
+              <p style="margin:0;font-size:14px;opacity:0.9;">Tu compra ha sido recibida</p>
             </td>
           </tr>
         </table>
 
-        <!-- Número de orden y estado -->
+        <!-- Número de compra y estado -->
         <table width="100%" cellpadding="0" cellspacing="0">
           <tr>
             <td style="padding:24px 36px;">
-              <div style="background:#f0f9ff;border-left:4px solid #6d28d9;padding:16px;border-radius:4px;">
-                <p style="margin:0 0 4px;font-size:12px;color:#666;text-transform:uppercase;letter-spacing:0.5px;font-weight:bold;">Número de orden</p>
-                <p style="margin:0;font-size:24px;font-weight:bold;color:#6d28d9;">${orden.orderId || "N/A"}</p>
+              <div style="background:#fef9c3;border-left:4px solid #f59e0b;padding:16px;border-radius:4px;">
+                <p style="margin:0 0 4px;font-size:12px;color:#666;text-transform:uppercase;letter-spacing:0.5px;font-weight:bold;">Número de compra</p>
+                <p style="margin:0;font-size:24px;font-weight:bold;color:#f59e0b;">${orden.orderId || "N/A"}</p>
                 <p style="margin:8px 0 0;font-size:13px;color:#666;">Fecha: ${orden.createdAt ? new Date(orden.createdAt).toLocaleDateString("es-ES") : "N/A"}</p>
               </div>
             </td>
@@ -99,28 +99,8 @@ function buildOrderEmailHTML(orden: any): string {
                 </div>
                 <div style="display:flex;justify-content:space-between;padding-top:8px;border-top:2px solid #e5e7eb;font-size:16px;font-weight:bold;">
                   <span style="color:#1f2937;">Total:</span>
-                  <span style="color:#6d28d9;">$${(orden.total || 0).toFixed(2)}</span>
+                  <span style="color:#f59e0b;">$${(orden.total || 0).toFixed(2)}</span>
                 </div>
-              </div>
-            </td>
-          </tr>
-        </table>
-
-        <!-- Info de visita -->
-        <table width="100%" cellpadding="0" cellspacing="0">
-          <tr>
-            <td style="padding:0 36px 24px;">
-              <div style="background:#fef9c3;border:1px solid #fde68a;border-radius:8px;padding:16px 20px;">
-                <p style="margin:0 0 12px;font-size:14px;color:#92400e;font-weight:bold;">📅 Próximos pasos</p>
-                <p style="margin:0 0 8px;font-size:14px;color:#92400e;">
-                  Visita nuestro local el <strong>${orden.visitaFecha || "N/A"}</strong> a las <strong>${orden.visitaHora || "N/A"}</strong> para retirar tu pedido.
-                </p>
-                <p style="margin:0;font-size:14px;color:#92400e;">
-                  <strong>Presenta:</strong> Este número de orden <strong>${orden.orderId}</strong> o tu documento
-                </p>
-                <p style="margin:12px 0 0;font-size:13px;color:#92400e;">
-                  Para seguimiento: <a href="${process.env.NEXT_PUBLIC_DOMAIN || "https://tecnothings.com"}/home/ordenes" style="color:#6d28d9;font-weight:bold;text-decoration:none;">Ver mis órdenes</a>
-                </p>
               </div>
             </td>
           </tr>
@@ -129,8 +109,8 @@ function buildOrderEmailHTML(orden: any): string {
         <!-- Footer -->
         <tr>
           <td style="background:#f9fafb;padding:20px 36px;text-align:center;border-top:1px solid #e5e7eb;border-radius:0 0 12px 12px;">
-            <p style="margin:0 0 8px;font-size:12px;color:#9ca3af;">Este correo fue enviado automáticamente por TecnoThings</p>
-            <p style="margin:0;font-size:11px;color:#d1d5db;">© ${new Date().getFullYear()} TecnoThings. Todos los derechos reservados.</p>
+            <p style="margin:0 0 8px;font-size:12px;color:#9ca3af;">Este correo fue enviado automáticamente por Mi Rifa</p>
+            <p style="margin:0;font-size:11px;color:#d1d5db;">© ${new Date().getFullYear()} Mi Rifa. Todos los derechos reservados.</p>
           </td>
         </tr>
       </td>
@@ -166,11 +146,11 @@ export async function POST(req: NextRequest) {
 
     // Enviar email con Resend
     const emailResponse = await resend.emails.send({
-      from: "pedidos@tecnothings.com",
+      from: "compras@mirifa.com",
       to: email.trim(),
-      subject: `Tu pedido ${orden.orderId} ha sido recibido — TecnoThings`,
+      subject: `Tu compra ${orden.orderId} ha sido recibida — Mi Rifa`,
       html: buildOrderEmailHTML(orden),
-      replyTo: "soporte@tecnothings.com",
+      replyTo: "soporte@mirifa.com",
     });
 
     if (emailResponse.error) {

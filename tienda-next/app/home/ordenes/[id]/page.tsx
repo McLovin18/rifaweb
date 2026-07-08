@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { obtenerOrdenPorId } from "../../../lib/ordenes-db";
 import { Loading3DIcon } from "../../../components/Loading3DIcon";
-import type { Timestamp } from "firebase/firestore";
+import type { Timestamp } from "@firebase/firestore";
 
 interface OrdenProducto {
   id: string;

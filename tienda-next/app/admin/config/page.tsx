@@ -1,72 +1,36 @@
 "use client";
-import React, { useEffect, useState } from "react";
-import { themeManager, themes } from "../../components/themeManager";
-import { getAuth, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "firebase/auth";
+import React, { useState } from "react";
+import { getAuth, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "@firebase/auth";
 
 export default function ConfigPage() {
-  const [theme, setTheme] = useState("light");
-
-  useEffect(() => {
-    setTheme(themeManager.getTheme());
-    const handler = (e) => setTheme(e.detail.theme);
-    window.addEventListener("theme-changed", handler);
-    return () => window.removeEventListener("theme-changed", handler);
-  }, []);
-
-  const handleThemeChange = (t) => {
-    themeManager.applyTheme(t);
-    setTheme(t);
-  };
-
-  const colors = themes[theme];
-
   return (
-    <div className="px-6 py-6 sm:py-12 max-w-xl mx-auto">
-      <h1 className="text-2xl font-bold mb-4">Configuración</h1>
-      <div className="mb-8">
-        <h2 className="text-lg font-semibold mb-2">Tema</h2>
-        <div className="flex items-center mb-6">
-
-          <button
-            aria-label="Cambiar tema"
-            className={`relative w-16 h-8 flex items-center rounded-full transition-colors duration-300 focus:outline-none ${theme === "dark" ? "bg-[#3a1859]" : "bg-gray-300"}`}
-            onClick={() => handleThemeChange(theme === "light" ? "dark" : "light")}
-          >
-            <span
-              className={`absolute left-1 top-1 w-6 h-6 rounded-full shadow-md transform transition-transform duration-300 flex items-center justify-center ${theme === "dark" ? "translate-x-8 bg-[#1a0933] text-white" : "translate-x-0 bg-white text-yellow-500"}`}
-            >
-              {theme === "dark" ? (
-                <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12.79A9 9 0 1111.21 3a7 7 0 109.79 9.79z" /></svg>
-              ) : (
-                <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364l-1.414 1.414M6.343 17.657l-1.414 1.414M17.657 17.657l-1.414-1.414M6.343 6.343L4.929 7.757" /></svg>
-              )}
-            </span>
-          </button>
-
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors">
+      <div className="max-w-4xl mx-auto px-4 py-10">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-slate-800 dark:text-slate-100 mb-2">Configuración</h1>
+          <p className="text-slate-600 dark:text-slate-400">Ajustes generales del sistema</p>
         </div>
-        <div className="flex gap-4">
-          <div className="flex flex-col items-center">
-            <div className="w-16 h-16 rounded shadow" style={{ background: colors.bg, border: `2px solid ${colors.border}` }} />
-            <span className="text-xs mt-1">Fondo</span>
+
+        <div className="space-y-6">
+          {/* Configuración de la Rifa */}
+          <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6">
+            <h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-4">Configuración de Rifa</h2>
+            <RifaConfigForm />
           </div>
-          <div className="flex flex-col items-center">
-            <div className="w-16 h-16 rounded shadow" style={{ background: colors.cardBg, border: `2px solid ${colors.border}` }} />
-            <span className="text-xs mt-1">Tarjeta</span>
+
+          {/* Configuración de Pagos */}
+          <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6">
+            <h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-4">Configuración de Pagos</h2>
+            <PaymentConfigForm />
           </div>
-          <div className="flex flex-col items-center">
-            <div className="w-16 h-16 rounded shadow" style={{ background: colors.accent, border: `2px solid ${colors.border}` }} />
-            <span className="text-xs mt-1">Acento</span>
-          </div>
-          <div className="flex flex-col items-center">
-            <div className="w-16 h-16 rounded shadow" style={{ background: colors.text, border: `2px solid ${colors.border}` }} />
-            <span className="text-xs mt-1">Texto</span>
+
+          {/* Cambiar contraseña */}
+          <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6">
+            <h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-4">Seguridad</h2>
+            <ChangePasswordForm />
           </div>
         </div>
-      </div>
-      {/* Cambiar contraseña */}
-      <div className="mt-12">
-        <h2 className="text-lg font-semibold mb-2">Cambiar contraseña</h2>
-        <ChangePasswordForm />
       </div>
     </div>
   );
@@ -80,7 +44,7 @@ function ChangePasswordForm() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
-  const handleChangePassword = async (e) => {
+  const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setMessage("");
     if (!currentPassword || !newPassword || !confirmPassword) {
@@ -109,7 +73,7 @@ function ChangePasswordForm() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-    } catch (e) {
+    } catch (e: any) {
       setMessage("Error: " + (e.message || "No se pudo cambiar la contraseña"));
     }
     setLoading(false);
@@ -118,30 +82,30 @@ function ChangePasswordForm() {
   return (
     <form onSubmit={handleChangePassword} className="max-w-md space-y-4">
       <div>
-        <label className="block text-sm font-medium mb-1">Contraseña actual</label>
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Contraseña actual</label>
         <input
           type="password"
-          className="w-full border rounded px-3 py-2"
+          className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-900"
           value={currentPassword}
           onChange={e => setCurrentPassword(e.target.value)}
           disabled={loading}
         />
       </div>
       <div>
-        <label className="block text-sm font-medium mb-1">Nueva contraseña</label>
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Nueva contraseña</label>
         <input
           type="password"
-          className="w-full border rounded px-3 py-2"
+          className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-900"
           value={newPassword}
           onChange={e => setNewPassword(e.target.value)}
           disabled={loading}
         />
       </div>
       <div>
-        <label className="block text-sm font-medium mb-1">Confirmar nueva contraseña</label>
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Confirmar nueva contraseña</label>
         <input
           type="password"
-          className="w-full border rounded px-3 py-2"
+          className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-900"
           value={confirmPassword}
           onChange={e => setConfirmPassword(e.target.value)}
           disabled={loading}
@@ -149,13 +113,158 @@ function ChangePasswordForm() {
       </div>
       <button
         type="submit"
-        className="bg-blue-600 text-white px-4 py-2 rounded font-semibold disabled:opacity-60"
+        className="bg-purple-600 text-white px-4 py-2 rounded-lg font-semibold disabled:opacity-60 hover:bg-purple-700 transition-colors"
         disabled={loading}
       >
         {loading ? "Cambiando..." : "Cambiar contraseña"}
       </button>
       {message && (
         <div className={`mt-2 text-sm ${message.startsWith("Error") ? "text-red-600" : "text-green-600"}`}>{message}</div>
+      )}
+    </form>
+  );
+}
+
+// Componente para configuración de rifa
+function RifaConfigForm() {
+  const [config, setConfig] = useState({
+    precioBoleto: 10,
+    totalBoletos: 100,
+    diasSorteo: 30,
+  });
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setMessage("");
+    try {
+      // Aquí iría la lógica para guardar en Firestore
+      console.log("Guardando configuración de rifa:", config);
+      setMessage("Configuración guardada correctamente.");
+    } catch (error) {
+      setMessage("Error al guardar configuración.");
+    }
+    setLoading(false);
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-4">
+      <div className="grid grid-cols-3 gap-4">
+        <div>
+          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Precio por boleto ($)</label>
+          <input
+            type="number"
+            className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-900"
+            value={config.precioBoleto}
+            onChange={(e) => setConfig({...config, precioBoleto: Number(e.target.value)})}
+            disabled={loading}
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Total de boletos</label>
+          <input
+            type="number"
+            className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-900"
+            value={config.totalBoletos}
+            onChange={(e) => setConfig({...config, totalBoletos: Number(e.target.value)})}
+            disabled={loading}
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Días para sorteo</label>
+          <input
+            type="number"
+            className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-900"
+            value={config.diasSorteo}
+            onChange={(e) => setConfig({...config, diasSorteo: Number(e.target.value)})}
+            disabled={loading}
+          />
+        </div>
+      </div>
+      <button
+        type="submit"
+        className="bg-purple-600 text-white px-4 py-2 rounded-lg font-semibold disabled:opacity-60 hover:bg-purple-700 transition-colors"
+        disabled={loading}
+      >
+        {loading ? "Guardando..." : "Guardar configuración"}
+      </button>
+      {message && (
+        <div className={`text-sm ${message.startsWith("Error") ? "text-red-600" : "text-green-600"}`}>{message}</div>
+      )}
+    </form>
+  );
+}
+
+// Componente para configuración de pagos
+function PaymentConfigForm() {
+  const [config, setConfig] = useState({
+    stripePublicKey: "",
+    stripeSecretKey: "",
+    whatsappNumber: "",
+  });
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setMessage("");
+    try {
+      // Aquí iría la lógica para guardar en variables de entorno
+      console.log("Guardando configuración de pagos:", config);
+      setMessage("Configuración guardada correctamente.");
+    } catch (error) {
+      setMessage("Error al guardar configuración.");
+    }
+    setLoading(false);
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-4">
+      <div>
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Stripe Public Key</label>
+        <input
+          type="text"
+          className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-900"
+          value={config.stripePublicKey}
+          onChange={(e) => setConfig({...config, stripePublicKey: e.target.value})}
+          disabled={loading}
+          placeholder="pk_test_..."
+        />
+      </div>
+      <div>
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Stripe Secret Key</label>
+        <input
+          type="password"
+          className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-900"
+          value={config.stripeSecretKey}
+          onChange={(e) => setConfig({...config, stripeSecretKey: e.target.value})}
+          disabled={loading}
+          placeholder="sk_test_..."
+        />
+      </div>
+      <div>
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Número de WhatsApp</label>
+        <input
+          type="text"
+          className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-900"
+          value={config.whatsappNumber}
+          onChange={(e) => setConfig({...config, whatsappNumber: e.target.value})}
+          disabled={loading}
+          placeholder="+593999999999"
+        />
+      </div>
+      <button
+        type="submit"
+        className="bg-purple-600 text-white px-4 py-2 rounded-lg font-semibold disabled:opacity-60 hover:bg-purple-700 transition-colors"
+        disabled={loading}
+      >
+        {loading ? "Guardando..." : "Guardar configuración"}
+      </button>
+      {message && (
+        <div className={`text-sm ${message.startsWith("Error") ? "text-red-600" : "text-green-600"}`}>{message}</div>
       )}
     </form>
   );

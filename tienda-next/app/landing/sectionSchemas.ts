@@ -129,4 +129,17 @@ export const sectionSchemas: { [key: string]: { type: string; label: string; ico
       { name: "interval", type: "number", label: "Intervalo auto-play (ms)", group: "content" },
     ],
   },
+  currentRaffle: {
+    type: "currentRaffle",
+    label: "Rifa Actual",
+    icon: "confirmation_number",
+    fields: [
+      { name: "title", type: "text", label: "Título de sección", group: "content", stylable: true },
+      { name: "backgroundColor", type: "color", label: "Color de fondo", group: "styles" },
+      { name: "textColor", type: "color", label: "Color de texto", group: "styles" },
+      { name: "paddingTop", type: "text", label: "Padding superior", group: "styles" },
+      { name: "paddingBottom", type: "text", label: "Padding inferior", group: "styles" },
+      { name: "borderRadius", type: "text", label: "Border radius contenedor", group: "styles" },
+    ],
+  },
 };

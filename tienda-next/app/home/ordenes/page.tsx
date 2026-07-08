@@ -15,7 +15,7 @@ export default function OrdenesPage() {
       setLoading(true);
       const ords = await obtenerOrdenesPorUsuario(user.uid);
       // 📅 Ordenar por fecha de CREACIÓN (más reciente primero)
-      const ordenadas = [...ords].sort((a, b) => {
+      const ordenadas = [...ords].sort((a: any, b: any) => {
         // Convertir createdAt a timestamp para comparar
         const aCreated = a.createdAt?.toMillis?.() ?? a.createdAt?.getTime?.() ?? 0;
         const bCreated = b.createdAt?.toMillis?.() ?? b.createdAt?.getTime?.() ?? 0;
@@ -72,7 +72,7 @@ export default function OrdenesPage() {
       </div>
       {loading ? (
         <div className="flex items-center justify-center py-24">
-          <Loading3DIcon type="box" />
+          <Loading3DIcon />
         </div>
       ) : ordenes.length === 0 ? (
         <div className="text-lg text-[#3a1859] dark:text-white/80">No tienes órdenes registradas.</div>
@@ -101,7 +101,7 @@ export default function OrdenesPage() {
                 </div>
               )}
               <ul className="mb-2">
-                {orden.productos.map((p, idx) => (
+                {orden.productos.map((p: any, idx: number) => (
                   <li key={idx} className="flex justify-between">
                     <span>{p.nombre} x{p.cantidad}</span>
                     <span>${calcularSubtotalProducto(p).toFixed(2)}</span>

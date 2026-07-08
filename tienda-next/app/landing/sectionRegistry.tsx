@@ -15,6 +15,9 @@ import FeaturedCategoriesSection, { FeaturedCategoriesSectionProps } from "./sec
 import Hero360Section, { Hero360SectionProps } from "./sections/Hero360Section";
 import PlansSection from "./sections/PlansSection";
 import GoogleCommentsSection, { GoogleCommentsSectionProps } from "./sections/GoogleCommentsSection";
+import RaffleStatsSection from "./sections/RaffleStatsSection";
+import CurrentRaffleSection from "./sections/CurrentRaffleSection";
+import { normalizeHeroSectionProps } from "../lib/landing-hero-utils";
 
 // Definición de props para cada sección
 export type SectionComponentProps = {
@@ -36,6 +39,8 @@ export const sectionRegistry: Record<string, ComponentType<any>> = {
   gallery: GallerySection,
   featuredProducts: FeaturedProductsSection,
   featuredCategories: FeaturedCategoriesSection,
+  raffleStats: RaffleStatsSection,
+  currentRaffle: CurrentRaffleSection,
 };
 
 // Eliminado fragmento duplicado
@@ -56,6 +61,10 @@ export function SectionRenderer({ section }: { section: LandingSection }) {
 
   const { props = {}, styles, fieldStyles, fieldPositions } = section;
   let parsedProps = { ...props };
+
+  if (section.type === "hero") {
+    parsedProps = normalizeHeroSectionProps(parsedProps);
+  }
   
   if (section.type === "googleComments" && typeof props.comments === "string") {
     try {

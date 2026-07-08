@@ -4,7 +4,7 @@ import BottomBar from "../components/BottomBar";
 import { useEffect, useState } from "react";
 import { getCurrentUser } from "../lib/firebase-auth";
 
-export default function HomeLayout({ children }) {
+export default function HomeLayout({ children }: { children: React.ReactNode }) {
   const [role, setRole] = useState("client");
   useEffect(() => {
     getCurrentUser().then((user) => {

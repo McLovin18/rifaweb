@@ -1,14 +1,8 @@
-# Robots.txt para TecnoThings
+# Robots.txt para Mi Rifa
 # Optimizado para Google, Bing y otros crawlers
 
 User-agent: *
 Allow: /
-Allow: /productos
-Allow: /blogs
-Allow: /blogs/
-Allow: /products-by-category
-Allow: /product-detail
-Allow: /politicas
 
 # Evitar que crawleen áreas privadas o técnicas
 Disallow: /home/
@@ -29,7 +23,7 @@ User-agent: AhrefsBot
 Crawl-delay: 10
 
 # Sitemap
-Sitemap: https://www.tecnothings.com/sitemap.xml
+Sitemap: https://www.tusitio.com/sitemap.xml
 
 # Permitir Googlebot acceso prioritario
 User-agent: Googlebot

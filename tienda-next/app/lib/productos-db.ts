@@ -97,8 +97,9 @@ import {
   deleteDoc,
   query,
   where,
-  onSnapshot
-} from "firebase/firestore";
+  onSnapshot,
+  serverTimestamp
+} from "@firebase/firestore";
 
 const COLLECTION = "productos";
 
@@ -115,9 +116,6 @@ function cleanUndefinedDeep(obj: any): any {
   }
   return obj;
 }
-
-// Crear producto
-import { serverTimestamp } from "firebase/firestore";
 
 export async function crearProducto(producto: Producto): Promise<Producto> {
   const cleanProducto = cleanUndefinedDeep(producto);

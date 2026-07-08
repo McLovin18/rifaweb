@@ -51,7 +51,7 @@ export default function GoogleCommentsSection({
   if (typeof window !== "undefined" && !comments) {
     return (
       <section className="flex justify-center items-center min-h-[200px]">
-        <Loading3DIcon type="box" />
+        <Loading3DIcon />
       </section>
     );
   }

@@ -41,12 +41,13 @@ export async function POST(req: NextRequest) {
     try {
       const userRecord = await adminAuth.getUserByEmail(email.trim().toLowerCase());
       
-      if (!userRecord.emailVerified) {
-        return NextResponse.json(
-          { error: "Debes verificar tu email antes de iniciar sesión." },
-          { status: 401 }
-        );
-      }
+      // Verificación de email deshabilitada
+      // if (!userRecord.emailVerified) {
+      //   return NextResponse.json(
+      //     { error: "Debes verificar tu email antes de iniciar sesión." },
+      //     { status: 401 }
+      //   );
+      // }
 
       // ✅ Login exitoso
       // NOTA: No limpiamos el contador (mantiene historial para análisis)

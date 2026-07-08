@@ -1,4 +1,5 @@
-import { getLandingByVersion, saveLandingSections } from "../../../lib/landing-db";
+import { getLandingDraft } from "../../lib/landing-db";
+import { saveLandingSectionsServer } from "../../lib/landing-db-server";
 import { NextResponse } from "next/server";
 
 /**
@@ -8,7 +9,7 @@ import { NextResponse } from "next/server";
 export async function GET() {
   try {
     // Cargar secciones actuales del draft
-    const landing = await getLandingByVersion("draft");
+    const landing = await getLandingDraft();
     const currentSections = landing?.sections || [];
 
     // Verificar si ya existe hero360
@@ -61,14 +62,14 @@ export async function GET() {
     const finalSections = [...updatedSections, newHero360Section];
 
     // Guardar en Firestore
-    await saveLandingSections(finalSections, "draft");
+    await saveLandingSectionsServer(finalSections, "draft");
 
     return NextResponse.json({
       message: "Sección Hero360 agregada exitosamente",
       section: newHero360Section,
       totalSections: finalSections.length,
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error("Error agregando hero360:", error);
     return NextResponse.json(
       { error: String(error) },

@@ -1,8 +1,9 @@
+"use client";
 
 import Sidebar from "../components/Sidebar";
 import BottomBar from "../components/BottomBar";
-import CartFloatingButton from "../components/CartFloatingButton";
-
+import { useEffect, useState } from "react";
+import { getCurrentUser } from "../lib/firebase-auth";
 import { ReactNode } from "react";
 
 interface HomeLayoutProps {
@@ -10,15 +11,22 @@ interface HomeLayoutProps {
 }
 
 export default function HomeLayout({ children }: HomeLayoutProps) {
-  // Este layout debe ser solo un fragmento o un <div>, nunca <html> ni <body>
+  const [role, setRole] = useState("client");
+  
+  useEffect(() => {
+    getCurrentUser().then((user) => {
+      if (user?.role === "admin") setRole("admin");
+      else setRole("client");
+    });
+  }, []);
+
   return (
     <div className="flex">
-      <Sidebar />
+      <Sidebar role={role} />
       <main className="flex-1">
         {children}
       </main>
-      <BottomBar />
-      <CartFloatingButton />
+      <BottomBar role={role} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { MetadataRoute } from 'next';
+import { createFullProductSlug } from './lib/slug';
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://tecnothings.com';
 
@@ -48,7 +49,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       // Agregar URLs dinámicas de productos
       const productosSnapshot = await db.collection('productos').get();
       const productosUrls = productosSnapshot.docs.map((doc: any) => ({
-        url: `${BASE_URL}/product-detail/${doc.id}`,
+        url: `${BASE_URL}/product-detail/${createFullProductSlug(doc.data().nombre, doc.id)}`,
         lastModified: doc.data().updatedAt || new Date(),
         changeFrequency: 'weekly' as const,
         priority: 0.8,

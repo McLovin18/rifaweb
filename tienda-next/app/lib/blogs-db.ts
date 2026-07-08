@@ -11,8 +11,21 @@ import {
   query,
   where,
   Timestamp,
-} from "firebase/firestore";
-import type { Blog } from "./blog-types";
+} from "@firebase/firestore";
+
+export interface Blog {
+  id: string;
+  title: string;
+  slug: string;
+  content: string;
+  excerpt?: string;
+  author?: string;
+  status: "draft" | "published";
+  position?: number;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+  [key: string]: any;
+}
 
 const COLLECTION = "blogs";
 

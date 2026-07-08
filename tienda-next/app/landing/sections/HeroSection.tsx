@@ -199,19 +199,25 @@ export default function HeroSection({
   const [currentIndex, setCurrentIndex] = React.useState(0);
 
   const heroItems: HeroItem[] = React.useMemo(() => {
-    return (
+    const withFallbackImage = (item: HeroItem): HeroItem => ({
+      ...item,
+      image: item.image ?? image ?? null,
+    });
+
+    const mapped =
       items && items.length
-        ? items.map((item) =>
-            item.googleMaps && googleMapsData
+        ? items.map((item) => {
+            const merged = withFallbackImage(item);
+            return merged.googleMaps && googleMapsData
               ? {
-                  ...item,
+                  ...merged,
                   rating: googleMapsData.rating,
                   ratingCount: googleMapsData.user_ratings_total,
                 }
-              : item
-          )
+              : merged;
+          })
         : [
-            {
+            withFallbackImage({
               title,
               subtitle,
               badge,
@@ -222,9 +228,31 @@ export default function HeroSection({
               rating: googleMapsData?.rating,
               ratingCount: googleMapsData?.user_ratings_total,
               generalMessage,
-            },
-          ]
-    ).filter((h) => h && (h.title || h.subtitle || h.image));
+            }),
+          ];
+
+    const visible = mapped.filter(
+      (h) => h && (h.title || h.subtitle || h.image)
+    );
+
+    if (!visible.length && image) {
+      return [
+        withFallbackImage({
+          title,
+          subtitle,
+          badge,
+          buttonText,
+          buttonLink,
+          image,
+          googleMaps,
+          rating: googleMapsData?.rating,
+          ratingCount: googleMapsData?.user_ratings_total,
+          generalMessage,
+        }),
+      ];
+    }
+
+    return visible;
   }, [items, googleMapsData, title, subtitle, badge, buttonText, buttonLink, image, googleMaps, generalMessage]);
 
   // debug logs removed
@@ -354,25 +382,27 @@ export default function HeroSection({
   return (
     <section style={containerStyle} className="m-0">
       <div
-        className="relative overflow-hidden w-full max-w-full min-h-0"
-        style={{
-          ...innerStyle,
-          backgroundImage: `url(${current.image})`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-        }}
+        className="relative w-full max-w-full overflow-hidden"
+        style={innerStyle}
       >
-        <img
-          src={current.image}
-          alt={current.title || "Hero"}
-          width={1920}
-          height={840}
-          loading="eager"
-          decoding="async"
-          className="w-full h-full object-cover block"
-          style={{ borderRadius, display: "block" }}
-          draggable={false}
-        />
+        {current.image ? (
+          <img
+            src={current.image}
+            alt={current.title || "Hero"}
+            width={1920}
+            height={840}
+            loading="eager"
+            decoding="async"
+            className="absolute inset-0 h-full w-full object-cover"
+            style={{ borderRadius }}
+            draggable={false}
+          />
+        ) : (
+          <div
+            className="absolute inset-0"
+            style={{ backgroundColor: bg || "#1e293b", borderRadius }}
+          />
+        )}
 
         {/* Badge de Google Maps */}
         {current.googleMaps && (current.rating || current.ratingCount) && (
