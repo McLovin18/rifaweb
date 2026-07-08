@@ -6,6 +6,9 @@ import { logoutUser } from "../lib/firebase-auth";
 const Sidebar = ({ role = "client" }) => {
   const pathname = usePathname();
   const router = useRouter();
+  const isAdminArea = pathname?.startsWith("/admin");
+  const isClientArea = pathname?.startsWith("/home");
+  const effectiveRole = isAdminArea ? "admin" : isClientArea ? "client" : role;
 
   const handleLogout = async () => {
     try {
@@ -40,7 +43,7 @@ const Sidebar = ({ role = "client" }) => {
     { name: "Configuración", path: "/admin/config", icon: "settings" },
   ];
   
-  const items = role === "admin" ? adminItems : clientItems;
+  const items = effectiveRole === "admin" ? adminItems : clientItems;
   
   return (
     <aside className="hidden lg:flex flex-col w-64 min-h-screen bg-white border-r border-slate-200 shadow-sm px-4 py-6">
@@ -50,7 +53,7 @@ const Sidebar = ({ role = "client" }) => {
           MI RIFA
         </h1>
         <p className="text-xs text-slate-500 mt-1">
-          {role === "admin" ? "Panel de administración" : "Panel de participante"}
+          {effectiveRole === "admin" ? "Panel de administración" : "Panel de participante"}
         </p>
       </div>
       

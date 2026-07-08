@@ -27,10 +27,13 @@ const adminItems = [
 ];
 
 export default function BottomBar({ role = "client" }) {
-  const items = role === "admin" ? adminItems : clientItems;
   const { carrito } = useUser();
   const pathname = usePathname();
   const router = useRouter();
+  const isAdminArea = pathname?.startsWith("/admin");
+  const isClientArea = pathname?.startsWith("/home");
+  const effectiveRole = isAdminArea ? "admin" : isClientArea ? "client" : role;
+  const items = effectiveRole === "admin" ? adminItems : clientItems;
 
   const handleLogout = async () => {
     try {
